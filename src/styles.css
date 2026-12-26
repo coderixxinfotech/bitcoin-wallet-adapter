@@ -26,3 +26,9 @@
 .bwa-custom-scrollbar::-webkit-scrollbar {
   display: none; /* Safari and Chrome */
 }
+
+.bwa-logo-unisat { background-image: url("./assets/btc-unisat-logo.png"); }
+
+.bwa-logo-xverse { background-color: #121212; background-image: url("./assets/btc-xverse-logo.png"); }
+
+.bwa-logo-okx { background-image: url("./assets/btc-okx-logo.png"); }

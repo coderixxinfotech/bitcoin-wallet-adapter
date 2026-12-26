@@ -1,0 +1,21 @@
+import type { IAvailableWallet, WalletDetails } from "../types";
+import { BWAError, BWAErrorCode as Code } from "./errorHandler";
+import { Network } from "./network";
+export declare const walletNames: {
+    readonly unisat: "Unisat";
+    readonly xverse: "Xverse";
+    readonly okx: "Okx";
+    readonly wizz: "Wizz";
+};
+export type WalletId = keyof typeof walletNames;
+export type WalletCapability = "signMessage" | "signPsbt" | "sendBitcoin" | "ordinals" | "sendInscription" | "runes" | "sendRune" | "getRuneBalances";
+export declare function walletId(name: string): WalletId;
+export declare function injected(id: WalletId, network: Network, fractal?: boolean): any;
+export declare function providerFor(id: WalletId, network: Network, fractal?: boolean): any;
+export declare function capabilities(id: WalletId, provider: any): WalletCapability[];
+export declare function discover(network: Network, fractal?: boolean): IAvailableWallet[];
+export declare function xverse(provider: any, method: string, params: unknown): Promise<any>;
+export declare function checkNetwork(provider: any, network: Network, fractal?: boolean): Promise<void>;
+export declare function requestDetails(id: WalletId, provider: any, network: Network, fractal?: boolean): Promise<WalletDetails>;
+export declare function signText(id: WalletId, provider: any, address: string, message: string, network: Network): Promise<string>;
+export declare function failure(reason: unknown, code: Code, message: string): BWAError;

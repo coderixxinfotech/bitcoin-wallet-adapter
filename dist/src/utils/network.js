@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.matchesProviderNetwork = exports.validAddress = exports.getOkxProvider = exports.toLeatherNetwork = exports.toSatsConnectNetwork = exports.validateAddressesMatchNetwork = exports.inferAddressNetwork = exports.STORAGE_KEY_NETWORK = void 0;
+exports.matchesProviderNetwork = exports.validAddress = exports.getOkxProvider = exports.toSatsConnectNetwork = exports.validateAddressesMatchNetwork = exports.inferAddressNetwork = exports.STORAGE_KEY_NETWORK = void 0;
 const bitcoinjs_lib_1 = require("bitcoinjs-lib");
 // What happens in this file:
 // - Network helpers for mapping and validation
@@ -33,10 +33,6 @@ function toSatsConnectNetwork(n) {
     return n === "testnet" ? sats_connect_1.BitcoinNetworkType.Testnet : sats_connect_1.BitcoinNetworkType.Mainnet;
 }
 exports.toSatsConnectNetwork = toSatsConnectNetwork;
-function toLeatherNetwork(n) {
-    return n;
-}
-exports.toLeatherNetwork = toLeatherNetwork;
 function getOkxProvider(win, n, opts) {
     if (!(win === null || win === void 0 ? void 0 : win.okxwallet))
         return null;

@@ -1,11 +1,13 @@
-export declare const useMessageSign: () => {
-    signMessage: (options: {
-        address: string;
-        message: string;
-        wallet: string;
-        fractal?: boolean | undefined;
-    }) => Promise<void>;
+type MessageOptions = {
+    address: string;
+    message: string;
+    wallet: string;
+    fractal?: boolean;
+};
+export declare function useMessageSign(): {
+    signMessage: (options: MessageOptions) => Promise<void>;
     loading: boolean;
-    result: any;
+    result: string | null;
     error: Error | null;
 };
+export {};

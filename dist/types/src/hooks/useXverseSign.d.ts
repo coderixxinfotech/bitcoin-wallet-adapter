@@ -1,2 +1,1 @@
-import { CommonSignResponse } from "../types";
-export declare const useXverseSign: () => CommonSignResponse;
+export declare const useXverseSign: () => import("../types").CommonSignResponse;

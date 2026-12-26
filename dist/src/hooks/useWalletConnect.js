@@ -1,4 +1,27 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -8,478 +31,97 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.useWalletConnect = void 0;
-// What happens in this file:
-// - Headless hook to discover wallets, connect/disconnect, and expose wallet details via Redux
-// - Reads network from Redux (hooks internally rely on Redux, no props)
-// - Persists connection in localStorage after verification
-// - Provides per-wallet connect methods (Leather, Unisat, Xverse, Phantom, OKX, Magic Eden placeholder)
 const react_1 = require("react");
 const react_redux_1 = require("react-redux");
-const react_2 = require("@wallet-standard/react");
-const errorHandler_1 = require("../utils/errorHandler");
-const useMessageSign_1 = require("./useMessageSign");
-const session_1 = require("../utils/session");
-const useDisconnect_1 = __importDefault(require("./useDisconnect"));
-const network_1 = require("../utils/network");
-const sats_connect_1 = require("sats-connect");
 const generalReducer_1 = require("../stores/reducers/generalReducer");
-const purposes = ["ordinals", "payment"];
-/**
- * Headless hook for wallet connection and management
- * Provides all wallet connection logic without any UI components
- */
+const errorHandler_1 = require("../utils/errorHandler");
+const providers_1 = require("../utils/providers");
+const session_1 = require("../utils/session");
+const useDisconnect_1 = __importStar(require("./useDisconnect"));
 const useWalletConnect = () => {
+    const store = (0, react_redux_1.useStore)();
     const dispatch = (0, react_redux_1.useDispatch)();
-    const { wallets: meWallets } = (0, react_2.useWallets)();
-    // State from Redux
-    const walletDetails = (0, react_redux_1.useSelector)((state) => state.general.walletDetails);
-    const lastWallet = (0, react_redux_1.useSelector)((state) => state.general.lastWallet);
-    const reduxNetwork = (0, react_redux_1.useSelector)((state) => state.general.network);
-    const signature = (0, react_redux_1.useSelector)((state) => state.general.signature || null);
-    // Local State
-    const [isLoading, setIsLoading] = (0, react_1.useState)(false);
+    const { network, walletDetails, lastWallet, signature } = (0, react_redux_1.useSelector)((s) => s.general);
+    const [isLoading, setLoading] = (0, react_1.useState)(false);
     const [error, setError] = (0, react_1.useState)(null);
-    const [availableWallets, setAvailableWallets] = (0, react_1.useState)([]);
-    const [tempWD, setTempWD] = (0, react_1.useState)(null); // hold wallet details until message is signed
-    // Message signing
-    const { signMessage, result: signatureResult, error: signingError } = (0, useMessageSign_1.useMessageSign)();
-    const [pendingMessage, setPendingMessage] = (0, react_1.useState)(null);
-    const getMessage = (0, react_1.useCallback)((address) => (0, session_1.sessionMessage)(address, reduxNetwork), [reduxNetwork]);
-    // Derived State
-    const isConnected = !!((walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal) || (walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.ordinal));
-    /**
-     * Check which wallets are available/installed
-     */
-    const checkAvailableWallets = (0, react_1.useCallback)(() => {
-        var _a;
-        const wallets = [];
-        // Check Leather Wallet
-        if (window.LeatherProvider) {
-            wallets.push({
-                label: "Leather",
-                logo: "/leather.png",
-                connector: "leather",
-                installed: true,
-            });
-        }
-        // Check Unisat Wallet
-        if (window.unisat) {
-            wallets.push({
-                label: "Unisat",
-                logo: "/unisat.png",
-                connector: "unisat",
-                installed: true,
-            });
-        }
-        // Check Xverse Wallet (via sats-connect)
-        if (typeof window !== "undefined") {
-            wallets.push({
-                label: "Xverse",
-                logo: "/xverse.png",
-                connector: "xverse",
-                installed: true, // Always show as available since it uses web API
-            });
-        }
-        // Check Phantom Wallet
-        if ((_a = window.phantom) === null || _a === void 0 ? void 0 : _a.bitcoin) {
-            wallets.push({
-                label: "Phantom",
-                logo: "/phantom.png",
-                connector: "phantom",
-                installed: true,
-            });
-        }
-        // Check OKX Wallet
-        if ((0, network_1.getOkxProvider)(window, reduxNetwork)) {
-            wallets.push({
-                label: "OKX Wallet",
-                logo: "/okx.png",
-                connector: "okx",
-                installed: true,
-            });
-        }
-        // Check Magic Eden Wallets
-        if (meWallets && meWallets.length > 0) {
-            meWallets.forEach((wallet) => {
-                if (wallet.name && wallet.name.includes("Magic Eden")) {
-                    wallets.push({
-                        label: wallet.name,
-                        logo: "/magiceden.png",
-                        connector: "magiceden",
-                        installed: true,
-                    });
-                }
-            });
-        }
-        return wallets;
-    }, [meWallets, reduxNetwork]);
-    /**
-     * Connect to a specific wallet
-     */
-    const connect = (0, react_1.useCallback)((walletType, options) => __awaiter(void 0, void 0, void 0, function* () {
-        setIsLoading(true);
-        setError(null);
-        try {
-            // Clear any previous persisted session before a new connection attempt
-            (0, session_1.clearSession)();
-            dispatch((0, generalReducer_1.setSignature)(""));
-            // Also clear temp state
-            setTempWD(null);
-            setPendingMessage(null);
-            switch (walletType.toLowerCase()) {
-                case "leather":
-                    yield connectLeather();
-                    break;
-                case "unisat":
-                    yield connectUnisat();
-                    break;
-                case "xverse":
-                    yield connectXverse(options);
-                    break;
-                case "phantom":
-                    yield connectPhantom();
-                    break;
-                case "okx":
-                    yield connectOKX();
-                    break;
-                case "magiceden":
-                    yield connectMagicEden(options === null || options === void 0 ? void 0 : options.wallet);
-                    break;
-                default:
-                    (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.UNSUPPORTED_WALLET, `Unsupported wallet type: ${walletType}`, {
-                        severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                        context: {
-                            walletType,
-                            operation: 'wallet_connect',
-                            additionalData: { supportedWallets: ['leather', 'unisat', 'xverse', 'phantom', 'okx', 'magiceden'] }
-                        },
-                        recoverable: true
-                    });
-            }
-        }
-        catch (err) {
-            (0, errorHandler_1.wrapAndThrowError)(err, errorHandler_1.BWAErrorCode.WALLET_CONNECTION_FAILED, `Failed to connect to ${walletType} wallet`, {
-                walletType,
-                operation: 'wallet_connect',
-                timestamp: Date.now()
-            });
-        }
-        finally {
-            setIsLoading(false);
-        }
-    }), [dispatch, reduxNetwork, signMessage, meWallets]);
+    const [availableWallets, setAvailable] = (0, react_1.useState)([]);
+    const checkAvailableWallets = (0, react_1.useCallback)(() => (0, providers_1.discover)(network), [network]);
     const reset = (0, useDisconnect_1.default)();
     const disconnect = (0, react_1.useCallback)(() => {
         reset();
-        setPendingMessage(null);
-        setTempWD(null);
         setError(null);
+        setLoading(false);
     }, [reset]);
-    /**
-     * Refresh wallet balance
-     * Note: Bitcoin price is now managed centrally by the useBitcoinPrice hook
-     */
-    const refreshBalance = (0, react_1.useCallback)(() => __awaiter(void 0, void 0, void 0, function* () {
-        // Intentionally no-op: Bitcoin price is managed centrally by useBitcoinPrice
-    }), []);
-    // Wallet-specific connection methods
-    const connectLeather = () => __awaiter(void 0, void 0, void 0, function* () {
-        var _a, _b;
-        if (!window.LeatherProvider) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Leather wallet is not available or not installed", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'Leather' }
-                }
-            });
-        }
-        const response = yield window.LeatherProvider.request("getAddresses");
-        const addresses = (_b = (_a = response === null || response === void 0 ? void 0 : response.result) === null || _a === void 0 ? void 0 : _a.addresses) !== null && _b !== void 0 ? _b : [];
-        const ordinalsAddress = addresses.find((x) => (x === null || x === void 0 ? void 0 : x.type) === "p2tr");
-        const paymentAddress = addresses.find((x) => (x === null || x === void 0 ? void 0 : x.type) === "p2wpkh");
-        if (!ordinalsAddress || !paymentAddress) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Required Leather addresses not found (p2tr/p2wpkh)", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'Leather', haveP2tr: !!ordinalsAddress, haveP2wpkh: !!paymentAddress }
-                }
-            });
-        }
-        const walletDetail = {
-            cardinal: paymentAddress.address,
-            cardinalPubkey: paymentAddress.publicKey || '',
-            ordinal: ordinalsAddress.address,
-            ordinalPubkey: ordinalsAddress.publicKey || '',
-            connected: true,
-            wallet: "Leather",
-        };
-        // Require signing before persisting
-        setTempWD(walletDetail);
-        const msg = getMessage(walletDetail.ordinal);
-        setPendingMessage(msg);
-        yield signMessage({ address: walletDetail.ordinal, message: msg, wallet: "Leather" });
-    });
-    const connectUnisat = () => __awaiter(void 0, void 0, void 0, function* () {
-        if (!window.unisat) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Unisat wallet is not available or not installed", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'Unisat' }
-                }
-            });
-        }
-        const accounts = yield window.unisat.requestAccounts();
-        if (!accounts || accounts.length === 0) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "No accounts found in Unisat wallet", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: {
-                        walletType: 'Unisat',
-                        reason: 'no_accounts_available'
-                    }
-                }
-            });
-        }
-        const address = accounts[0];
-        // Get public key from Unisat wallet if available
-        let publicKey = '';
+    (0, react_1.useEffect)(() => {
+        const refresh = () => setAvailable(checkAvailableWallets());
+        refresh();
+        window.addEventListener("focus", refresh);
+        return () => window.removeEventListener("focus", refresh);
+    }, [checkAvailableWallets]);
+    const connect = (0, react_1.useCallback)((name, options) => __awaiter(void 0, void 0, void 0, function* () {
+        if (useDisconnect_1.pendingConnections.has(store))
+            throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.WALLET_CONNECTION_FAILED, "Already connecting.");
+        const attempt = {};
+        useDisconnect_1.pendingConnections.set(store, attempt);
+        setLoading(true);
+        setError(null);
         try {
-            publicKey = yield window.unisat.getPublicKey();
+            const id = (0, providers_1.walletId)(name);
+            const fractal = !!(options === null || options === void 0 ? void 0 : options.fractal);
+            const provider = (0, providers_1.providerFor)(id, network, fractal);
+            const check = () => {
+                if (useDisconnect_1.pendingConnections.get(store) !== attempt || store.getState().general.network !== network ||
+                    (0, providers_1.providerFor)(id, network, fractal) !== provider) {
+                    throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.USER_CANCELLED, "Connection changed. Please reconnect.");
+                }
+            };
+            check();
+            const details = yield (0, providers_1.requestDetails)(id, provider, network, fractal);
+            check();
+            const message = (0, session_1.sessionMessage)(details.ordinal, network);
+            const signed = yield (0, providers_1.signText)(id, provider, details.ordinal, message, network);
+            check();
+            yield (0, providers_1.checkNetwork)(provider, network, fractal);
+            check();
+            (0, session_1.saveSession)({ details, message, signature: signed });
+            dispatch((0, generalReducer_1.setWalletDetails)(details));
+            dispatch((0, generalReducer_1.setLastWallet)(id));
+            dispatch((0, generalReducer_1.setSignature)(signed));
         }
-        catch (err) {
-            if (process.env.NODE_ENV !== 'production') {
-                console.warn("Could not get public key from Unisat:", err);
+        catch (reason) {
+            const problem = (0, providers_1.failure)(reason, errorHandler_1.BWAErrorCode.WALLET_CONNECTION_FAILED, "Connection failed. Unlock the wallet and retry.");
+            if (useDisconnect_1.pendingConnections.get(store) === attempt) {
+                setError(problem);
+                errorHandler_1.bwaErrorManager.emitError(problem);
             }
+            throw problem;
         }
-        const walletDetail = {
-            cardinal: address,
-            cardinalPubkey: publicKey || '',
-            ordinal: address,
-            ordinalPubkey: publicKey || '',
-            connected: true,
-            wallet: "Unisat",
-        };
-        setTempWD(walletDetail);
-        const msg = getMessage(walletDetail.ordinal);
-        setPendingMessage(msg);
-        yield signMessage({ address: walletDetail.ordinal, message: msg, wallet: "Unisat" });
-    });
-    const connectXverse = (options = {}) => __awaiter(void 0, void 0, void 0, function* () {
-        const getAddressOptions = {
-            payload: {
-                purposes: purposes,
-                message: "Address for receiving Ordinals and payments",
-                network: {
-                    type: reduxNetwork === 'testnet' ? sats_connect_1.BitcoinNetworkType.Testnet : sats_connect_1.BitcoinNetworkType.Mainnet,
-                },
-            },
-            onFinish: (response) => __awaiter(void 0, void 0, void 0, function* () {
-                const accounts = response.addresses;
-                const paymentAccount = accounts.find((acc) => acc.purpose === 'payment');
-                const ordinalsAccount = accounts.find((acc) => acc.purpose === 'ordinals');
-                const walletDetail = {
-                    cardinal: (paymentAccount === null || paymentAccount === void 0 ? void 0 : paymentAccount.address) || '',
-                    cardinalPubkey: (paymentAccount === null || paymentAccount === void 0 ? void 0 : paymentAccount.publicKey) || '',
-                    ordinal: (ordinalsAccount === null || ordinalsAccount === void 0 ? void 0 : ordinalsAccount.address) || '',
-                    ordinalPubkey: (ordinalsAccount === null || ordinalsAccount === void 0 ? void 0 : ordinalsAccount.publicKey) || '',
-                    connected: true,
-                    wallet: 'Xverse'
-                };
-                setTempWD(walletDetail);
-                if (walletDetail.ordinal) {
-                    const msg = getMessage(walletDetail.ordinal);
-                    setPendingMessage(msg);
-                    yield signMessage({ address: walletDetail.ordinal, message: msg, wallet: "Xverse" });
-                }
-            }),
-            onCancel: () => {
-                (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.USER_REJECTED, "User canceled Xverse wallet connection", {
-                    severity: errorHandler_1.BWAErrorSeverity.MEDIUM,
-                    context: {
-                        operation: 'wallet_connection',
-                        additionalData: { walletType: 'Xverse' }
-                    }
-                });
-            },
-        };
-        yield (0, sats_connect_1.getAddress)(getAddressOptions);
-    });
-    const connectPhantom = () => __awaiter(void 0, void 0, void 0, function* () {
-        var _c;
-        if (!((_c = window.phantom) === null || _c === void 0 ? void 0 : _c.bitcoin)) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Phantom wallet is not available or not installed", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'Phantom' }
-                }
-            });
+        finally {
+            if (useDisconnect_1.pendingConnections.get(store) === attempt)
+                useDisconnect_1.pendingConnections.delete(store);
+            setLoading(false);
         }
-        const response = yield window.phantom.bitcoin.requestAccounts();
-        if (!response || response.length === 0) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "No accounts found in Phantom wallet", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: {
-                        walletType: 'Phantom',
-                        reason: 'no_accounts_available'
-                    }
-                }
-            });
-        }
-        const address = response[0].address;
-        const walletDetail = {
-            cardinal: address,
-            cardinalPubkey: response[0].publicKey || '',
-            ordinal: address,
-            ordinalPubkey: response[0].publicKey || '',
-            connected: true,
-            wallet: "Phantom",
-        };
-        setTempWD(walletDetail);
-        const msg = getMessage(walletDetail.ordinal);
-        setPendingMessage(msg);
-        yield signMessage({ address: walletDetail.ordinal, message: msg, wallet: "Phantom" });
-    });
-    const connectOKX = () => __awaiter(void 0, void 0, void 0, function* () {
-        const provider = (0, network_1.getOkxProvider)(window, reduxNetwork);
-        if (!provider) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "OKX wallet is not available or not installed", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'OKX' }
-                }
-            });
-        }
-        const response = yield provider.requestAccounts();
-        if (!response || response.length === 0) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "No accounts found in OKX wallet", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: {
-                        walletType: 'OKX',
-                        reason: 'no_accounts_available'
-                    }
-                }
-            });
-        }
-        const address = response[0].address;
-        const walletDetail = {
-            cardinal: address,
-            cardinalPubkey: response[0].publicKey || '',
-            ordinal: address,
-            ordinalPubkey: response[0].publicKey || '',
-            connected: true,
-            wallet: "Okx",
-        };
-        setTempWD(walletDetail);
-        const msg = getMessage(walletDetail.ordinal);
-        setPendingMessage(msg);
-        yield signMessage({ address: walletDetail.ordinal, message: msg, wallet: "Okx" });
-    });
-    const connectMagicEden = (wallet) => __awaiter(void 0, void 0, void 0, function* () {
-        const wallets = [...(meWallets || [])];
-        if (!wallet && (!wallets || wallets.length === 0)) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Magic Eden wallet is not available or not installed", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'Magic Eden' }
-                }
-            });
-        }
-        const targetWallet = wallet || wallets.find(w => w.name.includes("Magic Eden"));
-        if (!targetWallet) {
-            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Magic Eden wallet is not available or not found", {
-                severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                context: {
-                    operation: 'wallet_connection',
-                    additionalData: { walletType: 'Magic Eden' }
-                }
-            });
-        }
-        // Magic Eden wallet connection logic would go here
-        // This is a placeholder - actual implementation depends on their API
-        (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Magic Eden wallet connection is not yet implemented", {
-            severity: errorHandler_1.BWAErrorSeverity.MEDIUM,
-            context: {
-                operation: 'wallet_connection',
-                additionalData: {
-                    walletType: 'Magic Eden',
-                    reason: 'feature_not_implemented'
-                }
-            }
-        });
-    });
+    }), [store, network, dispatch]);
     (0, react_1.useEffect)(() => {
-        setAvailableWallets(checkAvailableWallets());
-    }, [reduxNetwork]);
-    (0, react_1.useEffect)(() => {
-        if (!tempWD || !signatureResult || !pendingMessage)
-            return;
-        const session = { details: tempWD, message: pendingMessage, signature: signatureResult };
-        if ((0, session_1.validSession)(session, reduxNetwork)) {
-            (0, session_1.saveSession)(session);
-            dispatch((0, generalReducer_1.setWalletDetails)(tempWD));
-            dispatch((0, generalReducer_1.setLastWallet)(tempWD.wallet.toLowerCase()));
-        }
-        else {
-            dispatch((0, generalReducer_1.setSignature)(""));
-            setError(new Error("Wallet session changed. Reconnect on the selected network."));
-        }
-        setTempWD(null);
-        setPendingMessage(null);
-    }, [tempWD, signatureResult, pendingMessage, reduxNetwork, dispatch]);
-    (0, react_1.useEffect)(() => {
-        if (signingError) {
-            setTempWD(null);
-            setPendingMessage(null);
-            setError(signingError);
-        }
-    }, [signingError]);
-    (0, react_1.useEffect)(() => {
-        if (isConnected)
+        if (walletDetails || useDisconnect_1.pendingConnections.has(store))
             return;
         const session = (0, session_1.readSession)();
         if (!session)
             return;
-        if (!(0, session_1.validSession)(session, reduxNetwork)) {
+        if (!(0, session_1.validSession)(session, network)) {
             (0, session_1.clearSession)();
             return;
         }
         (0, session_1.saveSession)(session);
         dispatch((0, generalReducer_1.setWalletDetails)(session.details));
-        dispatch((0, generalReducer_1.setLastWallet)(session.details.wallet.toLowerCase()));
-    }, [isConnected, dispatch, reduxNetwork]);
-    return {
-        // Connection State
-        isConnected,
-        isLoading,
-        error,
-        signature,
-        // Wallet Information
-        currentWallet: walletDetails,
-        lastWallet,
-        availableWallets,
-        meWallets,
-        // Actions
-        connect,
-        disconnect,
-        // Utilities
-        checkAvailableWallets,
-        refreshBalance,
-    };
+        dispatch((0, generalReducer_1.setLastWallet)((0, providers_1.walletId)(session.details.wallet)));
+    }, [walletDetails, network, dispatch, store]);
+    // Retained for consumers using the old connection-only hook.
+    const refreshBalance = (0, react_1.useCallback)(() => __awaiter(void 0, void 0, void 0, function* () { }), []);
+    return { isConnected: !!(walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.connected), isLoading, error, signature: signature || null,
+        currentWallet: walletDetails, lastWallet, availableWallets, meWallets: [], connect,
+        disconnect, checkAvailableWallets, refreshBalance };
 };
 exports.useWalletConnect = useWalletConnect;

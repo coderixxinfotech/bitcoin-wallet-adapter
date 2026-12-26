@@ -32,17 +32,17 @@ export declare const DevToolsUtils: {
     /**
      * Get store instance for advanced debugging
      */
-    getStore: () => import("@reduxjs/toolkit/dist/configureStore").ToolkitStore<import("redux").EmptyObject & {
+    getStore: () => import("@reduxjs/toolkit").EnhancedStore<{
         notifications: import("../stores/reducers/notificationReducers").NotificationsState;
         general: import("../stores/reducers/generalReducer").GeneralState;
         bitcoinPrice: import("../stores/reducers/bitcoinPriceReducer").BitcoinPriceState;
-    }, import("redux").AnyAction, import("@reduxjs/toolkit").MiddlewareArray<[import("redux-thunk").ThunkMiddleware<import("redux").CombinedState<{
-        notifications: import("../stores/reducers/notificationReducers").NotificationsState;
-        general: import("../stores/reducers/generalReducer").GeneralState;
-        bitcoinPrice: import("../stores/reducers/bitcoinPriceReducer").BitcoinPriceState;
-    }>, import("redux").AnyAction>, import("redux-thunk").ThunkMiddleware<any, import("redux").AnyAction, undefined> & {
-        withExtraArgument<ExtraThunkArg, State = any, BasicAction extends import("redux").Action<any> = import("redux").AnyAction>(extraArgument: ExtraThunkArg): import("redux-thunk").ThunkMiddleware<State, BasicAction, ExtraThunkArg>;
-    }]>>;
+    }, import("redux").UnknownAction, import("@reduxjs/toolkit").Tuple<[import("redux").StoreEnhancer<{
+        dispatch: import("redux-thunk").ThunkDispatch<{
+            notifications: import("../stores/reducers/notificationReducers").NotificationsState;
+            general: import("../stores/reducers/generalReducer").GeneralState;
+            bitcoinPrice: import("../stores/reducers/bitcoinPriceReducer").BitcoinPriceState;
+        }, undefined, import("redux").UnknownAction>;
+    }>, import("redux").StoreEnhancer]>>;
     /**
      * Check if Redux DevTools are available
      */
@@ -84,17 +84,17 @@ export declare const useDevTools: () => {
     /**
      * Get store instance for advanced debugging
      */
-    getStore: () => import("@reduxjs/toolkit/dist/configureStore").ToolkitStore<import("redux").EmptyObject & {
+    getStore: () => import("@reduxjs/toolkit").EnhancedStore<{
         notifications: import("../stores/reducers/notificationReducers").NotificationsState;
         general: import("../stores/reducers/generalReducer").GeneralState;
         bitcoinPrice: import("../stores/reducers/bitcoinPriceReducer").BitcoinPriceState;
-    }, import("redux").AnyAction, import("@reduxjs/toolkit").MiddlewareArray<[import("redux-thunk").ThunkMiddleware<import("redux").CombinedState<{
-        notifications: import("../stores/reducers/notificationReducers").NotificationsState;
-        general: import("../stores/reducers/generalReducer").GeneralState;
-        bitcoinPrice: import("../stores/reducers/bitcoinPriceReducer").BitcoinPriceState;
-    }>, import("redux").AnyAction>, import("redux-thunk").ThunkMiddleware<any, import("redux").AnyAction, undefined> & {
-        withExtraArgument<ExtraThunkArg, State = any, BasicAction extends import("redux").Action<any> = import("redux").AnyAction>(extraArgument: ExtraThunkArg): import("redux-thunk").ThunkMiddleware<State, BasicAction, ExtraThunkArg>;
-    }]>>;
+    }, import("redux").UnknownAction, import("@reduxjs/toolkit").Tuple<[import("redux").StoreEnhancer<{
+        dispatch: import("redux-thunk").ThunkDispatch<{
+            notifications: import("../stores/reducers/notificationReducers").NotificationsState;
+            general: import("../stores/reducers/generalReducer").GeneralState;
+            bitcoinPrice: import("../stores/reducers/bitcoinPriceReducer").BitcoinPriceState;
+        }, undefined, import("redux").UnknownAction>;
+    }>, import("redux").StoreEnhancer]>>;
     /**
      * Check if Redux DevTools are available
      */

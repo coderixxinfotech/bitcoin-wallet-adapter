@@ -1,4 +1,4 @@
-import { WalletDetails, IAvailableWallet } from "../types";
+import type { WalletDetails, IAvailableWallet } from "../types";
 export interface UseWalletConnectReturn {
     isConnected: boolean;
     isLoading: boolean;
@@ -13,8 +13,4 @@ export interface UseWalletConnectReturn {
     checkAvailableWallets: () => IAvailableWallet[];
     refreshBalance: () => Promise<void>;
 }
-/**
- * Headless hook for wallet connection and management
- * Provides all wallet connection logic without any UI components
- */
 export declare const useWalletConnect: () => UseWalletConnectReturn;

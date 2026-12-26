@@ -59,7 +59,7 @@ const WalletButton = ({ wallets, lastWallet, walletDetails, handleMenuOpen, hand
     };
     const currentThemes = themes[currentTheme];
     return lastWallet && walletDetails ? (react_1.default.createElement("div", { className: "relative" },
-        react_1.default.createElement("button", { onClick: (e) => (menuOpen ? handleMenuClose() : handleMenuOpen(e)), className: `
+        react_1.default.createElement("button", { type: "button", onClick: (e) => (menuOpen ? handleMenuClose() : handleMenuOpen(e)), className: `
         ${currentThemes.connectButton}
         bwa-px-8 bwa-py-4 bwa-rounded-xl bwa-font-bold bwa-text-base bwa-flex bwa-items-center bwa-gap-3
         bwa-transform hover:bwa-scale-105 active:bwa-scale-95 bwa-transition-all bwa-duration-200
@@ -67,7 +67,7 @@ const WalletButton = ({ wallets, lastWallet, walletDetails, handleMenuOpen, hand
         ${classname || ''}
       ` },
             react_1.default.createElement(ri_1.RiAccountCircleFill, { className: "bwa-text-xl" }),
-            react_1.default.createElement("span", { className: "bwa-font-medium" }, balance
+            react_1.default.createElement("span", { className: "bwa-font-medium" }, balance != null
                 ? `${(balance / 100000000).toFixed(5)} ${fractal ? " FB" : " BTC"}`
                 : (0, utils_1.shortenString)(walletDetails.cardinal, 5))),
         InnerMenu ? (react_1.default.createElement(InnerMenu, { anchorEl: anchorEl, open: menuOpen, onClose: handleMenuClose, disconnect: disconnect })) : (react_1.default.createElement(material_1.Menu, { id: "connected-menu", anchorEl: anchorEl, open: menuOpen, onClose: handleMenuClose, PaperProps: {
@@ -115,7 +115,7 @@ const WalletButton = ({ wallets, lastWallet, walletDetails, handleMenuOpen, hand
             react_1.default.createElement("div", null,
                 react_1.default.createElement(material_1.MenuItem, { onClick: disconnect, className: "bwa-flex" },
                     react_1.default.createElement(fa_1.FaPowerOff, null),
-                    react_1.default.createElement("p", { className: "bwa-ml-2 bwa-text-xs" }, "Disconnect"))))))) : (react_1.default.createElement("button", { onClick: handleOpen, className: `
+                    react_1.default.createElement("p", { className: "bwa-ml-2 bwa-text-xs" }, "Disconnect"))))))) : (react_1.default.createElement("button", { type: "button", onClick: handleOpen, className: `
         ${currentThemes.connectButton}
         bwa-px-8 bwa-py-4 bwa-rounded-xl bwa-font-bold bwa-text-base bwa-flex bwa-items-center bwa-gap-3
         bwa-transform hover:bwa-scale-105 active:bwa-scale-95 bwa-transition-all bwa-duration-200

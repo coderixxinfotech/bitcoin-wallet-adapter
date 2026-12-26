@@ -30,9 +30,6 @@ export function toSatsConnectNetwork(n: Network): BitcoinNetworkType {
   return n === "testnet" ? BitcoinNetworkType.Testnet : BitcoinNetworkType.Mainnet;
 }
 
-export function toLeatherNetwork(n: Network): "mainnet" | "testnet" {
-  return n;
-}
 
 export function getOkxProvider(win: any, n: Network, opts?: { fractal?: boolean }) {
   if (!win?.okxwallet) return null;

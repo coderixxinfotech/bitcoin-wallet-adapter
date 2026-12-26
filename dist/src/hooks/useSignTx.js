@@ -8,137 +8,72 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.useSignTx = void 0;
-const useNetwork_1 = require("./useNetwork");
+exports.useSignTx = exports.useLegacySign = void 0;
 const react_1 = require("react");
-const index_1 = require("./index");
-const index_2 = require("./index");
-const utils_1 = require("../utils");
-const useMESign_1 = require("./useMESign");
-const useOkxSign_1 = require("./useOkxSign");
-const usePhantomSign_1 = require("./usePhantomSign");
+const react_redux_1 = require("react-redux");
 const errorHandler_1 = require("../utils/errorHandler");
-const useSignTx = () => {
-    const { network } = (0, useNetwork_1.useNetwork)({ persist: false });
-    const walletDetails = (0, index_2.useWalletAddress)();
+const providers_1 = require("../utils/providers");
+const psbt_1 = require("../utils/psbt");
+// Individual wallet hooks historically worked outside WalletProvider.
+function useLegacySign(target, store) {
     const [loading, setLoading] = (0, react_1.useState)(false);
     const [result, setResult] = (0, react_1.useState)(null);
     const [error, setError] = (0, react_1.useState)(null);
-    const { sign: leatherSign, result: leatherResult, error: leatherError, } = (0, index_1.useLeatherSign)();
-    const { sign: xverseSign, result: xverseResult, error: xverseError, } = (0, index_1.useXverseSign)();
-    const { sign: meSign, result: meResult, error: meError } = (0, useMESign_1.useMESign)();
-    const { sign: unisatSign, result: unisatResult, error: unisatError, } = (0, index_1.useUnisatSign)();
-    const { sign: phantomSign, result: phantomResult, error: phantomError, } = (0, usePhantomSign_1.usePhantomSign)();
-    const { sign: okxSign, result: okxResult, error: okxError } = (0, useOkxSign_1.useOkxSign)();
-    const signTx = (0, react_1.useCallback)((props) => __awaiter(void 0, void 0, void 0, function* () {
+    const sign = (0, react_1.useCallback)((options) => __awaiter(this, void 0, void 0, function* () {
+        var _a, _b, _c;
         setLoading(true);
-        setError(null);
         setResult(null);
+        setError(null);
         try {
-            if (!walletDetails) {
-                (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_CONNECTED, "No wallet is currently connected", {
-                    severity: errorHandler_1.BWAErrorSeverity.HIGH,
-                    context: {
-                        operation: 'transaction_signing'
-                    }
-                });
+            const state = store === null || store === void 0 ? void 0 : store.getState().general;
+            const account = state === null || state === void 0 ? void 0 : state.walletDetails;
+            const network = (_a = state === null || state === void 0 ? void 0 : state.network) !== null && _a !== void 0 ? _a : options.network;
+            if (!target && !(account === null || account === void 0 ? void 0 : account.connected))
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.WALLET_NOT_CONNECTED, "Connect a wallet first.");
+            const id = target !== null && target !== void 0 ? target : (0, providers_1.walletId)(account.wallet);
+            if (network !== options.network || (account && ((0, providers_1.walletId)(account.wallet) !== id ||
+                (options.fractal !== undefined && options.fractal !== !!account.fractal)))) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check your selected wallet and network.");
             }
-            if (props.network.toLowerCase() !== network) {
-                (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
-            }
-            const options = {
-                psbt: walletDetails.wallet === "Xverse" ||
-                    walletDetails.wallet === "MagicEden"
-                    ? props.psbt
-                    : (0, utils_1.base64ToHex)(props.psbt),
-                network,
-                action: props.action,
-                inputs: props.inputs,
-            };
-            // console.log({ walletDetails }, "in useSignTx");
-            if (walletDetails.wallet === "Leather") {
-                //@ts-ignore
-                leatherSign(options);
-            }
-            else if (walletDetails.wallet === "Xverse") {
-                //@ts-ignore
-                xverseSign(options);
-            }
-            else if (walletDetails.wallet === "MagicEden") {
-                //@ts-ignore
-                meSign(options);
-            }
-            else if (walletDetails.wallet === "Unisat") {
-                //@ts-ignore
-                unisatSign(options);
-            }
-            else if (walletDetails.wallet === "Phantom") {
-                //@ts-ignore
-                phantomSign(options);
-            }
-            else if (walletDetails.wallet === "Okx") {
-                //@ts-ignore
-                okxSign(options);
-            }
+            if (!((_b = options.inputs) === null || _b === void 0 ? void 0 : _b.length))
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Specify signing inputs.");
+            const psbt = (0, psbt_1.parsePsbt)(options.psbt, target && target !== "xverse" ? "hex" : "base64");
+            const hex = yield (0, psbt_1.signPsbt)(id, Object.assign(Object.assign({}, options), { psbt, fractal: (_c = options.fractal) !== null && _c !== void 0 ? _c : account === null || account === void 0 ? void 0 : account.fractal, broadcast: false }), () => {
+                if (!store)
+                    return;
+                const current = store.getState().general;
+                if (current.network !== network || current.walletDetails !== account)
+                    throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.USER_CANCELLED, "Wallet changed.");
+            });
+            setResult((0, psbt_1.parsePsbt)(hex, "hex").toBase64());
         }
-        catch (err) {
-            setError(err);
+        catch (cause) {
+            const problem = (0, providers_1.failure)(cause, errorHandler_1.BWAErrorCode.PSBT_SIGNING_FAILED, "PSBT signing failed.");
+            setError(problem);
+            errorHandler_1.bwaErrorManager.emitError(problem);
+        }
+        finally {
             setLoading(false);
         }
-    }), [
-        walletDetails, network,
-        leatherSign,
-        xverseSign,
-        unisatSign,
-        meSign,
-        okxSign,
-        phantomSign,
-    ]);
-    (0, react_1.useEffect)(() => {
-        if (leatherResult ||
-            xverseResult ||
-            unisatResult ||
-            meResult ||
-            okxResult ||
-            okxResult ||
-            phantomResult) {
-            setResult(leatherResult ||
-                xverseResult ||
-                unisatResult ||
-                meResult ||
-                okxResult ||
-                phantomResult);
-            setLoading(false);
-        }
-        if (leatherError ||
-            xverseError ||
-            unisatError ||
-            meError ||
-            okxError ||
-            phantomError) {
-            setError(leatherError ||
-                xverseError ||
-                unisatError ||
-                meError ||
-                okxError ||
-                phantomError);
-            setLoading(false);
-        }
-    }, [
-        leatherResult,
-        leatherError,
-        xverseResult,
-        xverseError,
-        unisatResult,
-        unisatError,
-        meResult,
-        meError,
-        okxResult,
-        okxError,
-        phantomResult,
-        phantomError,
-    ]);
-    return { signTx, loading, result, error };
-};
+    }), [store, target]);
+    return { sign, loading, result, error };
+}
+exports.useLegacySign = useLegacySign;
+function useSignTx() {
+    const store = (0, react_redux_1.useStore)();
+    const _a = useLegacySign(undefined, store), { sign } = _a, state = __rest(_a, ["sign"]);
+    return Object.assign({ signTx: sign }, state);
+}
 exports.useSignTx = useSignTx;

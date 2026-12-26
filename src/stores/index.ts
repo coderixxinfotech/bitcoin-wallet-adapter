@@ -1,5 +1,4 @@
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
-import thunk from "redux-thunk";
 import notificationsReducer from "./reducers/notificationReducers";
 import generalReducer from "./reducers/generalReducer";
 import bitcoinPriceReducer from "./reducers/bitcoinPriceReducer";
@@ -34,7 +33,7 @@ export const bwaStore = configureStore({
       serializableCheck: {
         ignoredActions: ['persist/PERSIST', 'persist/REHYDRATE'],
       },
-    }).concat(thunk),
+    }),
 });
 
 export type RootState = ReturnType<typeof bwaStore.getState>;

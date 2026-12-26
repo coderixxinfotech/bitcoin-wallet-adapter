@@ -1,2 +1,1 @@
-import { CommonSignResponse } from "../types";
-export declare const useOkxSign: () => CommonSignResponse;
+export declare const useOkxSign: () => import("../types").CommonSignResponse;

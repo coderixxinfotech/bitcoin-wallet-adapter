@@ -1,7 +1,10 @@
-import { CommonSignOptions } from "../types/index";
-export declare const useSignTx: () => {
-    signTx: (props: CommonSignOptions) => Promise<void>;
+import type { BWAStore } from "../stores";
+import type { CommonSignOptions, CommonSignResponse } from "../types";
+import { WalletId } from "../utils/providers";
+export declare function useLegacySign(target?: WalletId, store?: Pick<BWAStore, "getState">): CommonSignResponse;
+export declare function useSignTx(): {
     loading: boolean;
-    result: null;
-    error: any;
+    result: any;
+    error: Error | null;
+    signTx: (options: CommonSignOptions) => Promise<void>;
 };

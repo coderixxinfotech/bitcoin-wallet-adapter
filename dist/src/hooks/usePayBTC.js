@@ -8,38 +8,64 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.usePayBTC = void 0;
+exports.usePayBTC = exports.useTransfer = void 0;
 const react_1 = require("react");
 const react_redux_1 = require("react-redux");
-const sats_connect_1 = require("sats-connect");
-const react_2 = require("@wallet-standard/react");
-const sats_connect_v2_1 = __importDefault(require("sats-connect-v2"));
 const errorHandler_1 = require("../utils/errorHandler");
 const network_1 = require("../utils/network");
-// React state alone cannot lock two clicks in one tick or two mounted buttons.
+const providers_1 = require("../utils/providers");
 const pending = new WeakSet();
 const uncertain = "Payment outcome unknown. Check wallet history before retrying.";
-function paymentError(reason) {
-    if (reason instanceof errorHandler_1.BWAError)
-        return reason;
-    const code = reason === null || reason === void 0 ? void 0 : reason.code;
-    if (code === 4001) {
-        return new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.USER_REJECTED, "Payment declined.");
+function validate(request, network, id) {
+    if (!(0, network_1.validAddress)(request.data.address, network)) {
+        throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Check the recipient address and network.");
     }
-    return new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.PAYMENT_FAILED, uncertain);
+    switch (request.kind) {
+        case "sendBitcoin": {
+            const { amount, network: override } = request.data;
+            if (override !== undefined && override !== network)
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check payment network.");
+            if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 2100000000000000) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Enter positive, whole satoshis.");
+            }
+            break;
+        }
+        case "sendInscription":
+            if (!/^[a-f0-9]{64}i(0|[1-9]\d*)$/i.test(request.data.inscriptionId)) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Invalid inscription ID.");
+            }
+            break;
+        case "sendRune": {
+            const { amount, runeName, runeId } = request.data;
+            if (typeof amount !== "string" || !/^(0|[1-9]\d*)(\.\d+)?$/.test(amount) || !/[1-9]/.test(amount)) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Supply an exact positive Rune amount as a decimal string.");
+            }
+            if (id === "xverse" ? runeId !== undefined || !runeName || !/^[A-Z]+([•.][A-Z]+)*$/.test(runeName)
+                : runeName !== undefined || !runeId || !/^\d+:\d+$/.test(runeId)) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Xverse needs a Rune name. UniSat needs a block:transaction Rune ID.");
+            }
+        }
+    }
 }
-const usePayBTC = () => {
-    const { wallets } = (0, react_2.useWallets)();
+function useTransfer() {
     const store = (0, react_redux_1.useStore)();
     const [loading, setLoading] = (0, react_1.useState)(false);
     const [result, setResult] = (0, react_1.useState)(null);
     const [error, setError] = (0, react_1.useState)(null);
-    const payBTC = (0, react_1.useCallback)((options) => __awaiter(void 0, void 0, void 0, function* () {
-        var _a, _b, _c, _d;
+    const send = (0, react_1.useCallback)((request) => __awaiter(this, void 0, void 0, function* () {
+        var _a;
         if (pending.has(store)) {
             const busy = errorHandler_1.bwaErrorManager.createAndEmitError(errorHandler_1.BWAErrorCode.PAYMENT_FAILED, "A payment is already pending.");
             if (!loading)
@@ -54,98 +80,68 @@ const usePayBTC = () => {
             const { walletDetails: account, network } = store.getState().general;
             if (!(account === null || account === void 0 ? void 0 : account.connected))
                 throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.WALLET_NOT_CONNECTED, "Connect a wallet first.");
-            const { address, amount, fractal } = options;
-            if ((options.network !== undefined && options.network !== network) ||
-                (fractal && (network !== "mainnet" || account.wallet !== "Okx")) ||
-                !(0, network_1.validAddress)(account.cardinal, network)) {
-                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Reconnect on the selected network.");
+            const id = (0, providers_1.walletId)(account.wallet);
+            const fractal = !!account.fractal;
+            if (!(0, network_1.validAddress)(account.cardinal, network) ||
+                (request.kind === "sendBitcoin" && request.data.fractal !== undefined && request.data.fractal !== fractal)) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Reconnect on the selected chain.");
             }
-            if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 2100000000000000 ||
-                !(0, network_1.validAddress)(address, network)) {
-                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.VALIDATION_ERROR, "Check the recipient network and whole satoshi amount.");
+            const provider = (0, providers_1.providerFor)(id, network, fractal);
+            if (!(0, providers_1.capabilities)(id, provider).includes(request.kind) || (fractal && request.kind !== "sendBitcoin")) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.UNSUPPORTED_OPERATION, "This wallet does not support the requested transfer.");
             }
-            let txid;
-            switch (account.wallet) {
-                case "Leather": {
-                    const provider = window.LeatherProvider;
-                    if (!provider)
-                        throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Leather is unavailable.");
-                    const response = yield provider.request("sendTransfer", {
-                        recipients: [{ address, amount: String(amount) }], network,
-                    });
-                    if (response === null || response === void 0 ? void 0 : response.error)
-                        throw response.error;
-                    txid = (_a = response === null || response === void 0 ? void 0 : response.result) === null || _a === void 0 ? void 0 : _a.txid;
-                    break;
-                }
-                case "Xverse": {
-                    const response = yield sats_connect_v2_1.default.request("sendTransfer", { recipients: [{ address, amount }] });
-                    if (response.status === "error") {
-                        if (response.error.code === -32000)
-                            throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.USER_REJECTED, "Payment declined.");
-                        throw response.error;
-                    }
-                    txid = (_b = response.result) === null || _b === void 0 ? void 0 : _b.txid;
-                    break;
-                }
-                case "Unisat":
-                case "Okx": {
-                    const provider = account.wallet === "Unisat" ? window.unisat : (0, network_1.getOkxProvider)(window, network, { fractal });
-                    if (!(provider === null || provider === void 0 ? void 0 : provider.sendBitcoin))
-                        throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Payment provider unavailable.");
-                    if (provider.getNetwork) {
-                        const active = yield provider.getNetwork();
-                        const current = store.getState().general;
-                        if (!(0, network_1.matchesProviderNetwork)(active, network) ||
-                            current.network !== network || current.walletDetails !== account) {
-                            throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Wallet or network changed. Reconnect first.");
-                        }
-                    }
-                    txid = yield provider.sendBitcoin(address, amount);
-                    break;
-                }
-                case "MagicEden": {
-                    const provider = (_d = (_c = wallets.find(w => w.name === "Magic Eden")) === null || _c === void 0 ? void 0 : _c.features["sats-connect:"]) === null || _d === void 0 ? void 0 : _d.provider;
-                    if (!provider)
-                        throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Magic Eden is unavailable.");
-                    txid = yield new Promise((resolve, reject) => {
-                        (0, sats_connect_1.sendBtcTransaction)({
-                            getProvider: () => __awaiter(void 0, void 0, void 0, function* () { return provider; }),
-                            payload: {
-                                network: { type: (0, network_1.toSatsConnectNetwork)(network) },
-                                senderAddress: account.cardinal,
-                                recipients: [{ address, amountSats: BigInt(amount) }],
-                            },
-                            onFinish: (value) => { var _a; return resolve((_a = value === null || value === void 0 ? void 0 : value.txid) !== null && _a !== void 0 ? _a : value); },
-                            // This SDK also uses onCancel for transport errors.
-                            onCancel: () => reject(new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.USER_CANCELLED, "Payment interrupted. Check wallet history before retrying.")),
-                        }).catch(reject);
-                    });
-                    break;
-                }
-                case "Phantom":
-                    throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.UNSUPPORTED_OPERATION, "Phantom BTC payments are unsupported.");
-                default:
-                    throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.UNSUPPORTED_WALLET, "Unsupported wallet.");
+            validate(request, network, id);
+            yield (0, providers_1.checkNetwork)(provider, network, fractal);
+            const current = store.getState().general;
+            if (current.network !== network || current.walletDetails !== account || (0, providers_1.providerFor)(id, network, fractal) !== provider) {
+                throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Wallet or network changed. Reconnect first.");
             }
-            if (typeof txid !== "string" || !/^[a-f0-9]{64}$/i.test(txid)) {
+            const { address } = request.data;
+            let response;
+            switch (request.kind) {
+                case "sendBitcoin": {
+                    const { amount } = request.data;
+                    response = id === "xverse" ? yield (0, providers_1.xverse)(provider, "sendTransfer", { recipients: [{ address, amount }] })
+                        : yield provider.sendBitcoin(address, amount);
+                    break;
+                }
+                case "sendInscription": {
+                    const { inscriptionId } = request.data;
+                    response = id === "xverse" ? yield (0, providers_1.xverse)(provider, "ord_sendInscriptions", { transfers: [{ address, inscriptionId }] })
+                        : yield provider.sendInscription(address, inscriptionId);
+                    break;
+                }
+                case "sendRune": {
+                    const { amount, runeName, runeId } = request.data;
+                    response = id === "xverse" ? yield (0, providers_1.xverse)(provider, "runes_transfer", { recipients: [{ address, runeName, amount }] })
+                        : yield provider.sendRunes(address, runeId, amount);
+                    break;
+                }
+            }
+            const txid = (_a = response === null || response === void 0 ? void 0 : response.txid) !== null && _a !== void 0 ? _a : response;
+            if (typeof txid !== "string" || !/^[a-f0-9]{64}$/i.test(txid))
                 throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.PAYMENT_FAILED, uncertain);
-            }
             setError(null);
             setResult(txid);
             return txid;
         }
         catch (reason) {
-            const failure = paymentError(reason);
-            setError(failure);
-            errorHandler_1.bwaErrorManager.emitError(failure);
-            throw failure;
+            const problem = (0, providers_1.failure)(reason, errorHandler_1.BWAErrorCode.PAYMENT_FAILED, uncertain);
+            setError(problem);
+            errorHandler_1.bwaErrorManager.emitError(problem);
+            throw problem;
         }
         finally {
             pending.delete(store);
             setLoading(false);
         }
-    }), [store, wallets, loading]);
-    return { payBTC, loading, result, error };
-};
+    }), [store, loading]);
+    return { send, loading, result, error };
+}
+exports.useTransfer = useTransfer;
+function usePayBTC() {
+    const _a = useTransfer(), { send } = _a, state = __rest(_a, ["send"]);
+    const payBTC = (0, react_1.useCallback)((data) => send({ kind: "sendBitcoin", data: Object.assign({}, data) }), [send]);
+    return Object.assign({ payBTC }, state);
+}
 exports.usePayBTC = usePayBTC;

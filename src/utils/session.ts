@@ -44,6 +44,7 @@ export function readSession(): Session | null {
 
 export function validSession({ details, message, signature }: Session, network: Network) {
   try {
+    if (!["Unisat", "Xverse", "Wizz", "Okx"].includes(details.wallet)) return false;
     if (!details.connected || !details.wallet || typeof details.wallet !== "string" ||
         !validAddress(details.cardinal, network) || !validAddress(details.ordinal, network) ||
         typeof signature !== "string" || !signature) return false;

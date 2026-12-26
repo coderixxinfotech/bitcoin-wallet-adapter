@@ -1,3 +1,4 @@
+"use client";
 // What happens in this file:
 // - Acts as the package entry point for all public exports
 // - Re-exports providers, components, hooks, types, and utilities
@@ -119,3 +120,10 @@ export type {
 
 // Export network type
 export type { Network } from "./hooks";
+
+export { useOkxSign, useWizzSign, useOrdinals, useRunes } from "./hooks";
+export type { Inscription, RuneBalance } from "./hooks/useAssets";
+export type { InscriptionTransfer, RuneTransfer, PaymentOptions } from "./hooks/usePayBTC";
+export type { CommonSignOptions, WalletDetails, IAvailableWallet } from "./types";
+export type { WalletId, WalletCapability } from "./utils/providers";
+export { discover as getAvailableWallets } from "./utils/providers";

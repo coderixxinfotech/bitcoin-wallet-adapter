@@ -1,4 +1,4 @@
-import { createSelector } from "reselect";
+import { createSelector } from "@reduxjs/toolkit";
 import { RootState } from "../stores";
 
 // Basic selector to get walletDetails from the state

@@ -231,7 +231,7 @@ const MessageSignDemo: React.FC = () => {
                 </div>
 
                 {/* Address Type Explanation */}
-                <div className="text-xs text-gray-600 bg-blue-50 p-3 rounded border-l-4 border-blue-400">
+                <div className="text-xs text-gray-600 bg-blue-50 p-3 rounded border border-blue-200">
                     <strong>Address Types:</strong>
                     <ul className="mt-1 space-y-1">
                         <li>• <strong>Cardinal:</strong> Your main payment address for Bitcoin transactions</li>
@@ -421,7 +421,7 @@ const MessageSignDemo: React.FC = () => {
             <div className="bg-indigo-50 p-4 rounded border border-indigo-200">
                 <h4 className="font-semibold text-indigo-800 mb-2">useMessageSign Features:</h4>
                 <ul className="text-sm text-indigo-700 space-y-1">
-                    <li>✅ Multi-wallet message signing (Unisat, Leather, OKX, Xverse, etc.)</li>
+                    <li>✅ Multi-wallet message signing (UniSat, Xverse, OKX and Wizz)</li>
                     <li>✅ Cryptographic signature verification</li>
                     <li>✅ Bitcoin address validation</li>
                     <li>✅ Professional error handling and loading states</li>

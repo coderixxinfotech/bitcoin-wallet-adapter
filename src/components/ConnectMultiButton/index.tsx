@@ -3,7 +3,6 @@
 // What happens in this file:
 // - UI for connecting to multiple Bitcoin wallets and capturing a connection signature
 // - Uses Redux store for network; no `network` prop is accepted or used
-// - Initiates address requests and message signing per wallet (Xverse, Unisat, Leather, OKX, Phantom, Magic Eden)
 // - Emits `onSignatureCapture` with signature, message, address, wallet, and redux network
 
 import { readSession } from "../../utils/session";
@@ -12,29 +11,11 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 
 //reducer
 import { useSelector } from "react-redux";
-// Notifications are handled elsewhere; none needed here
 import { RootState } from "../../stores";
 import WalletButton from "./WalletButton";
 import WalletModal from "./WalletModal";
-import { IInstalledWallets } from "../../types";
-// No local verification in this UI component
-
+import { discover, WalletCapability } from "../../utils/providers";
 import { useWalletConnect } from "../../hooks";
-import useWalletEffect from "../../hooks/useWalletEffect";
-import useDisconnect from "../../hooks/useDisconnect";
-
-interface CustomWindow extends Window {
-  LeatherProvider?: any;
-  unisat?: any;
-  BitcoinProvider?: any;
-  magicEden?: any;
-  phantom?: any;
-  okxwallet?: any;
-}
-
-declare const window: CustomWindow;
-
-// no local purposes; signing/flows are in the hook
 
 interface InnerMenuProps {
   anchorEl: HTMLElement | null;
@@ -71,6 +52,7 @@ function ConnectMultiWallet({
   connectionMessage,
   fractal,
   supportedWallets,
+  requiredCapabilities,
   onSignatureCapture,
 }: {
   buttonClassname?: string;
@@ -88,6 +70,7 @@ function ConnectMultiWallet({
   connectionMessage?: string;
   fractal?: boolean;
   supportedWallets?: string[];
+  requiredCapabilities?: WalletCapability[];
   onSignatureCapture?: SignatureCaptureCallback;
 }) {
   // Keep the latest onSignatureCapture without causing effect re-runs
@@ -97,98 +80,35 @@ function ConnectMultiWallet({
   }, [onSignatureCapture]);
 
   // Signature is handled in the hook; this component does not sign directly
-  //for notification
-  const disconnectFunc = useDisconnect();
+  const { connect, disconnect: disconnectFunc, signature, isLoading, error } = useWalletConnect();
   const walletDetails = useSelector(
     (state: RootState) => state.general.walletDetails
   );
   const redux_network = useSelector((state: RootState) =>
-    state.general.network.toLowerCase()
+    state.general.network
   );
   const lastWallet = useSelector(
     (state: RootState) => state.general.lastWallet
   );
 
-  const [wallets, setWallets] = useState<IInstalledWallets[]>([]);
-  // All persistence is managed by the hook
-
-  //connect-wallet modal
   const [open, setOpen] = useState(false);
-  const handleOpen = () => setOpen(true);
-  const handleClose = () => {
-    setOpen(false);
+  const [attempted, setAttempted] = useState(false);
+  const handleOpen = () => { setAttempted(false); setOpen(true); };
+  const handleClose = () => setOpen(false);
+  const wallets = open ? discover(redux_network, fractal).filter(item =>
+    (!supportedWallets?.length || supportedWallets.some(name => name.toLowerCase() === item.connector)) &&
+    (!requiredCapabilities || requiredCapabilities.every(cap => item.capabilities?.includes(cap)))
+  ) : [];
+  const choose = async (id: string) => {
+    setAttempted(true);
+    try {
+      await connect(id, { fractal });
+      handleClose();
+    } catch {
+      // The hook exposes the error for the modal and host subscribers.
+    }
   };
 
-  const testWallets: any[] = [];
-  const setWallet = (_: any) => {};
-
-  // ME: auto-connect disabled
-  useEffect(() => {}, []);
-
-  // Function to check which wallets are installed
-  function getInstalledWalletName() {
-    let checkWallets: any = [];
-    if (typeof window.unisat !== "undefined") {
-      checkWallets.push({
-        label: "Unisat",
-        logo: "https://raw.githubusercontent.com/coderixxinfotech/bitcoin-wallet-adapter/main/src/assets/btc-unisat-logo.png",
-      });
-    }
-
-    if (!fractal && typeof window.LeatherProvider !== "undefined") {
-      checkWallets.push({
-        label: "Leather",
-        logo: "https://raw.githubusercontent.com/coderixxinfotech/bitcoin-wallet-adapter/main/src/assets/btc-leather-logo.png",
-      });
-    }
-
-    // Always show Xverse option
-    checkWallets.push({
-      label: "Xverse",
-      logo: "https://raw.githubusercontent.com/coderixxinfotech/bitcoin-wallet-adapter/main/src/assets/btc-xverse-logo.png",
-    });
-
-    // Exclude MagicEden until hook support is implemented
-
-    if (!fractal && typeof window.phantom !== "undefined") {
-      checkWallets.push({
-        label: "Phantom",
-        logo: "https://raw.githubusercontent.com/coderixxinfotech/bitcoin-wallet-adapter/main/src/assets/btc-phantom-logo.png",
-      });
-    }
-
-    if (typeof window.okxwallet !== "undefined") {
-      checkWallets.push({
-        label: "OKX",
-        logo: "https://raw.githubusercontent.com/coderixxinfotech/bitcoin-wallet-adapter/main/src/assets/btc-okx-logo.png",
-      });
-    }
-
-    // In testnet mode, hide wallets that don't support testnet flows in our adapter
-    // Currently hidden: MagicEden, Phantom, OKX
-    if (redux_network === "testnet") {
-      const excludeOnTestnet = new Set(["MagicEden", "Phantom", "OKX"]);
-      checkWallets = checkWallets.filter((w: any) => !excludeOnTestnet.has(w.label));
-    }
-
-    if (supportedWallets && supportedWallets.length > 0)
-      // Filter out wallets that are not in supportedWallets
-      checkWallets = checkWallets.filter((wallet: any) =>
-        supportedWallets.includes(wallet.label.toLowerCase())
-      );
-
-    setWallets(checkWallets);
-  }
-
-  // Use effect hook to run getInstalledWalletName function on component mount
-  useEffect(() => {
-    getInstalledWalletName();
-    // Bitcoin price is now managed centrally by the useBitcoinPrice hook
-  }, [open, redux_network]);
-
-  // Auto-restore is handled in the headless hook
-
-  //menu
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const menuOpen = Boolean(anchorEl);
 
@@ -204,41 +124,8 @@ function ConnectMultiWallet({
   const disconnect = useCallback(() => {
     disconnectFunc();
     handleMenuClose();
-  }, []);
+  }, [disconnectFunc]);
 
-  // Use the custom hook
-  useWalletEffect(walletDetails, disconnect, redux_network);
-
-  // Delegate all connections to headless hook and get signature
-  const { connect: connectWallet, signature } = useWalletConnect();
-  const connectXverseViaHook = async () => {
-    await connectWallet("xverse");
-    handleClose();
-  };
-
-  const getUnisatAddress = async () => {
-    await connectWallet("unisat");
-    handleClose();
-  };
-
-  const getLeatherAddress = async () => {
-    await connectWallet("leather");
-    handleClose();
-  };
-
-  const getPhantomAddress = async () => {
-    await connectWallet("phantom");
-    handleClose();
-  };
-
-  const getOkxAddress = async () => {
-    await connectWallet("okx");
-    handleClose();
-  };
-
-  // MagicEden flow is not supported via hook at the moment; left out intentionally
-
-  // Bridge: surface signature via hook + localStorage when hook completes
   useEffect(() => {
     if (!onSignatureCaptureRef.current) return;
     if (!signature || !walletDetails?.ordinal) return;
@@ -278,12 +165,9 @@ function ConnectMultiWallet({
           open={open}
           handleClose={handleClose}
           wallets={wallets}
-          getLeatherAddress={getLeatherAddress}
-          getPhantomAddress={getPhantomAddress}
-          getOkxAddress={getOkxAddress}
-          getAddress={connectXverseViaHook}
-          getAddressOptions={null}
-          getUnisatAddress={getUnisatAddress}
+          choose={choose}
+          pending={isLoading}
+          problem={attempted ? error?.message : undefined}
           modalContainerClass={modalContainerClass}
           modalContentClass={modalContentClass}
           closeButtonClass={closeButtonClass}
@@ -293,8 +177,6 @@ function ConnectMultiWallet({
           walletLabelClass={walletLabelClass}
           icon={icon}
           iconClass={iconClass}
-          meWallets={testWallets}
-          setWallet={setWallet}
         />
       </div>
     </>

@@ -1,4 +1,5 @@
 import React from "react";
+import { WalletCapability } from "../../utils/providers";
 interface InnerMenuProps {
     anchorEl: HTMLElement | null;
     open: boolean;
@@ -13,7 +14,7 @@ type SignatureCaptureCallback = (signatureData: {
     wallet: string;
     network: string;
 }) => void;
-declare function ConnectMultiWallet({ buttonClassname, modalContainerClass, modalContentClass, closeButtonClass, headingClass, walletItemClass, walletImageClass, walletLabelClass, InnerMenu, icon, iconClass, balance, connectionMessage, fractal, supportedWallets, onSignatureCapture, }: {
+declare function ConnectMultiWallet({ buttonClassname, modalContainerClass, modalContentClass, closeButtonClass, headingClass, walletItemClass, walletImageClass, walletLabelClass, InnerMenu, icon, iconClass, balance, connectionMessage, fractal, supportedWallets, requiredCapabilities, onSignatureCapture, }: {
     buttonClassname?: string;
     modalContainerClass?: string;
     modalContentClass?: string;
@@ -29,6 +30,7 @@ declare function ConnectMultiWallet({ buttonClassname, modalContainerClass, moda
     connectionMessage?: string;
     fractal?: boolean;
     supportedWallets?: string[];
+    requiredCapabilities?: WalletCapability[];
     onSignatureCapture?: SignatureCaptureCallback;
 }): React.JSX.Element;
 export default ConnectMultiWallet;

@@ -14,6 +14,7 @@ const react_1 = require("react");
 const react_redux_1 = require("react-redux");
 const bitcoinPriceReducer_1 = require("../stores/reducers/bitcoinPriceReducer");
 const network_1 = require("../utils/network");
+const providers_1 = require("../utils/providers");
 const errorHandler_1 = require("../utils/errorHandler");
 const unavailable = {
     btc: null, usd: null, confirmed: null, unconfirmed: null, total: null,
@@ -33,34 +34,20 @@ function fromSats(total, confirmed, unconfirmed) {
         unconfirmed: unconfirmed === undefined ? null : satoshis(unconfirmed, true) / 1e8,
     };
 }
-function readBalance(wallet, address, network, allowExplorer, signal) {
-    var _a, _b;
+function readBalance(wallet, address, network, allowExplorer, signal, fractal = false) {
     return __awaiter(this, void 0, void 0, function* () {
         if (!(0, network_1.validAddress)(address, network)) {
             throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check the connected address and network.");
         }
-        if (wallet.toLowerCase() === "unisat") {
-            const provider = window.unisat;
-            if (provider === null || provider === void 0 ? void 0 : provider.getNetwork) {
-                const active = yield provider.getNetwork();
-                if (!(0, network_1.matchesProviderNetwork)(active, network)) {
-                    throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check the UniSat network.");
-                }
-            }
-            const value = yield provider.getBalance();
-            return fromSats(value.total, value.confirmed, value.unconfirmed);
+        const id = (0, providers_1.walletId)(wallet);
+        const provider = (0, providers_1.injected)(id, network, fractal);
+        if ((provider === null || provider === void 0 ? void 0 : provider.getBalance) || (id === "xverse" && (provider === null || provider === void 0 ? void 0 : provider.request))) {
+            yield (0, providers_1.checkNetwork)(provider, network, fractal);
+            const value = id === "xverse" ? yield (0, providers_1.xverse)(provider, "getBalance", null) : yield provider.getBalance();
+            return fromSats(satoshis(value.total), value.confirmed === undefined ? undefined : satoshis(value.confirmed), value.unconfirmed === undefined ? undefined : satoshis(value.unconfirmed, true));
         }
-        if (wallet.toLowerCase() === "leather" && window.LeatherProvider) {
-            try {
-                const { result } = yield window.LeatherProvider.request("getBalance");
-                const item = result === null || result === void 0 ? void 0 : result.find((entry) => entry.symbol === "BTC" || entry.currency === "BTC");
-                if (item)
-                    return fromSats(satoshis((_b = (_a = item.total) !== null && _a !== void 0 ? _a : item.amount) !== null && _b !== void 0 ? _b : item.balance));
-            }
-            catch (_c) {
-                // Some Leather versions do not expose BTC balances.
-            }
-        }
+        if (fractal)
+            throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.UNSUPPORTED_OPERATION, "No Fractal balance provider.");
         if (!allowExplorer)
             throw new errorHandler_1.BWAError(errorHandler_1.BWAErrorCode.UNSUPPORTED_OPERATION, "Explorer lookups disabled.");
         const chain = network === "testnet" ? "test3" : "main";
@@ -97,7 +84,7 @@ const useWalletBalance = ({ allowExplorer = true } = {}) => {
         const timer = setTimeout(() => request.abort(), 15000);
         try {
             const data = yield Promise.race([
-                readBalance(account.wallet, account.cardinal, network, allowExplorer, request.signal),
+                readBalance(account.wallet, account.cardinal, network, allowExplorer, request.signal, account.fractal),
                 new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(new Error("Lookup interrupted")), { once: true })),
             ]);
             if (active.current === request)

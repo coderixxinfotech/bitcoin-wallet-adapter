@@ -1,5 +1,3 @@
-interface WalletDetails {
-    wallet: string;
-}
-declare const useWalletEffect: (walletDetails: WalletDetails | null, disconnect: () => void, redux_network?: string) => void;
-export default useWalletEffect;
+import type { Network } from "../utils/network";
+import type { WalletDetails } from "../types";
+export default function useWalletEffect(account: WalletDetails | null, disconnect: () => void, network: Network): void;

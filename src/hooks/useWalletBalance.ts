@@ -2,7 +2,8 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchBitcoinPrice } from "../stores/reducers/bitcoinPriceReducer";
 import { AppDispatch, RootState } from "../stores";
-import { matchesProviderNetwork, Network, validAddress } from "../utils/network";
+import { Network, validAddress } from "../utils/network";
+import { checkNetwork, injected, walletId, xverse } from "../utils/providers";
 import { BWAError, BWAErrorCode } from "../utils/errorHandler";
 
 export interface WalletBalance {
@@ -29,13 +30,6 @@ export interface UseWalletBalanceReturn {
   convertToUSD: (btcAmount: number) => number | null;
 }
 
-interface CustomWindow extends Window {
-  unisat?: any;
-  LeatherProvider?: any;
-}
-
-declare const window: CustomWindow;
-
 const unavailable: WalletBalance = {
   btc: null, usd: null, confirmed: null, unconfirmed: null, total: null,
 };
@@ -58,30 +52,19 @@ function fromSats(total: number, confirmed?: number, unconfirmed?: number): Wall
 }
 
 async function readBalance(wallet: string, address: string, network: Network,
-                           allowExplorer: boolean, signal: AbortSignal): Promise<WalletBalance> {
+                           allowExplorer: boolean, signal: AbortSignal, fractal = false): Promise<WalletBalance> {
   if (!validAddress(address, network)) {
     throw new BWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the connected address and network.");
   }
-  if (wallet.toLowerCase() === "unisat") {
-    const provider = window.unisat;
-    if (provider?.getNetwork) {
-      const active = await provider.getNetwork();
-      if (!matchesProviderNetwork(active, network)) {
-        throw new BWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the UniSat network.");
-      }
-    }
-    const value = await provider.getBalance();
-    return fromSats(value.total, value.confirmed, value.unconfirmed);
+  const id = walletId(wallet);
+  const provider = injected(id, network, fractal);
+  if (provider?.getBalance || (id === "xverse" && provider?.request)) {
+    await checkNetwork(provider, network, fractal);
+    const value = id === "xverse" ? await xverse(provider, "getBalance", null) : await provider.getBalance();
+    return fromSats(satoshis(value.total), value.confirmed === undefined ? undefined : satoshis(value.confirmed),
+      value.unconfirmed === undefined ? undefined : satoshis(value.unconfirmed, true));
   }
-  if (wallet.toLowerCase() === "leather" && window.LeatherProvider) {
-    try {
-      const { result } = await window.LeatherProvider.request("getBalance");
-      const item = result?.find((entry: any) => entry.symbol === "BTC" || entry.currency === "BTC");
-      if (item) return fromSats(satoshis(item.total ?? item.amount ?? item.balance));
-    } catch {
-      // Some Leather versions do not expose BTC balances.
-    }
-  }
+  if (fractal) throw new BWAError(BWAErrorCode.UNSUPPORTED_OPERATION, "No Fractal balance provider.");
   if (!allowExplorer) throw new BWAError(BWAErrorCode.UNSUPPORTED_OPERATION, "Explorer lookups disabled.");
   const chain = network === "testnet" ? "test3" : "main";
   const response = await fetch(`https://api.blockcypher.com/v1/btc/${chain}/addrs/${address}/balance`, { signal });
@@ -118,7 +101,7 @@ export const useWalletBalance = ({ allowExplorer = true } = {}): UseWalletBalanc
     const timer = setTimeout(() => request.abort(), 15000);
     try {
       const data = await Promise.race([
-        readBalance(account.wallet, account.cardinal, network, allowExplorer, request.signal),
+        readBalance(account.wallet, account.cardinal, network, allowExplorer, request.signal, account.fractal),
         new Promise<never>((_, reject) => request.signal.addEventListener("abort",
           () => reject(new Error("Lookup interrupted")), { once: true })),
       ]);

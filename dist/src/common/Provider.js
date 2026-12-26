@@ -1,10 +1,9 @@
 "use strict";
 // What happens in this file:
-// - Exposes `WalletProvider` that wires Wallet Standard, MUI Theme, ConnectionStatus, and Redux store
+// - Exposes `WalletProvider` that wires MUI Theme, ConnectionStatus, and Redux store
 // - Applies initial network from `customAuthOptions.network` into Redux
 // - Automatically disconnects the connected wallet whenever the Redux `network` changes
 //   to prevent cross-network mismatches across all hooks and operations
-// - Removed Stacks Connect provider to avoid setImmediate postMessage conflicts with Leather inpage script
 "use client";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -34,7 +33,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const react_1 = __importStar(require("react"));
-const react_2 = require("@wallet-standard/react");
+const useWalletEffect_1 = __importDefault(require("../hooks/useWalletEffect"));
 const ConnectionStatus_1 = require("./ConnectionStatus");
 //mui
 const ThemeProvider_1 = __importDefault(require("./mui/ThemeProvider"));
@@ -46,16 +45,16 @@ const useDisconnect_1 = __importDefault(require("../hooks/useDisconnect"));
 const notificationReducers_1 = require("../stores/reducers/notificationReducers");
 function WalletProvider({ children, customAuthOptions }) {
     return (react_1.default.createElement(ThemeProvider_1.default, null,
-        react_1.default.createElement(react_2.WalletStandardProvider, null,
-            react_1.default.createElement(ConnectionStatus_1.ConnectionStatusProvider, null,
-                react_1.default.createElement(react_redux_1.Provider, { store: stores_1.bwaStore },
-                    react_1.default.createElement(SetNetwork, { customAuthOptions: customAuthOptions }, children))))));
+        react_1.default.createElement(ConnectionStatus_1.ConnectionStatusProvider, null,
+            react_1.default.createElement(react_redux_1.Provider, { store: stores_1.bwaStore },
+                react_1.default.createElement(SetNetwork, { customAuthOptions: customAuthOptions }, children)))));
 }
 const SetNetwork = ({ customAuthOptions, children }) => {
     const dispatch = (0, react_redux_1.useDispatch)();
     const network = (0, react_redux_1.useSelector)((s) => s.general.network);
     const walletDetails = (0, react_redux_1.useSelector)((s) => s.general.walletDetails);
     const disconnect = (0, useDisconnect_1.default)();
+    (0, useWalletEffect_1.default)(walletDetails, disconnect, network);
     const [initialized, setInitialized] = react_1.default.useState(!(customAuthOptions === null || customAuthOptions === void 0 ? void 0 : customAuthOptions.network) || customAuthOptions.network === network);
     const prevNetworkRef = (0, react_1.useRef)(network !== null && network !== void 0 ? network : null);
     // Apply initial network from customAuthOptions (if provided)

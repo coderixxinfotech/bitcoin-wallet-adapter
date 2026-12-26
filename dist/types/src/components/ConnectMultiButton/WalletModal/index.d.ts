@@ -1,15 +1,12 @@
 import React from "react";
-import { IInstalledWallets } from "../../../types";
+import { IAvailableWallet } from "../../../types";
 interface WalletModalProps {
     open: boolean;
     handleClose: () => void;
-    wallets: IInstalledWallets[];
-    getLeatherAddress: () => void;
-    getPhantomAddress: () => void;
-    getOkxAddress: () => void;
-    getAddress: (options: any) => Promise<void>;
-    getAddressOptions: any;
-    getUnisatAddress: any;
+    wallets: IAvailableWallet[];
+    choose: (id: string) => Promise<void>;
+    pending: boolean;
+    problem?: string;
     modalContainerClass?: string;
     modalContentClass?: string;
     closeButtonClass?: string;
@@ -17,8 +14,6 @@ interface WalletModalProps {
     walletItemClass?: string;
     walletImageClass?: string;
     walletLabelClass?: string;
-    meWallets: any;
-    setWallet: any;
     icon?: string;
     iconClass?: string;
     iconContainerClass?: string;

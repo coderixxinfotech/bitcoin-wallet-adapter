@@ -1,3 +1,4 @@
+import type { CommonSignOptions } from "../types";
 export interface SignMessageOptions {
     network: "testnet" | "mainnet";
     address: string;
@@ -23,11 +24,8 @@ export interface UseWalletSigningReturn {
     signTransaction: (options: SignTransactionOptions) => Promise<string>;
     signPSBT: (psbtHex: string, options?: {
         broadcast?: boolean;
+        inputs?: CommonSignOptions["inputs"];
     }) => Promise<string>;
     clearSignature: () => void;
 }
-/**
- * Headless hook for wallet signing operations
- * Provides message signing, transaction signing, and PSBT operations without UI
- */
-export declare const useWalletSigning: () => UseWalletSigningReturn;
+export declare function useWalletSigning(): UseWalletSigningReturn;

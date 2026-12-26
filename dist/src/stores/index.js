@@ -5,7 +5,6 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bwaStore = void 0;
 const toolkit_1 = require("@reduxjs/toolkit");
-const redux_thunk_1 = __importDefault(require("redux-thunk"));
 const notificationReducers_1 = __importDefault(require("./reducers/notificationReducers"));
 const generalReducer_1 = __importDefault(require("./reducers/generalReducer"));
 const bitcoinPriceReducer_1 = __importDefault(require("./reducers/bitcoinPriceReducer"));
@@ -31,5 +30,5 @@ exports.bwaStore = (0, toolkit_1.configureStore)({
         serializableCheck: {
             ignoredActions: ['persist/PERSIST', 'persist/REHYDRATE'],
         },
-    }).concat(redux_thunk_1.default),
+    }),
 });

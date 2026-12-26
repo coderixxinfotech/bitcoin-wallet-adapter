@@ -6,6 +6,7 @@ export interface WalletDetails {
     connected: boolean;
     wallet: string;
     derivationPath?: string;
+    fractal?: boolean;
 }
 export type Purpose = "payment" | "ordinals";
 export type Account = {
@@ -52,6 +53,7 @@ export interface IInstalledWallets {
 export interface IAvailableWallet extends IInstalledWallets {
     connector: string;
     installed: boolean;
+    capabilities?: import("../utils/providers").WalletCapability[];
 }
 export interface CommonSignOptions {
     psbt: string;

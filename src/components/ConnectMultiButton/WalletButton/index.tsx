@@ -82,7 +82,7 @@ const WalletButton: React.FC<WalletButtonProps> = ({
   const currentThemes = themes[currentTheme];
   return lastWallet && walletDetails ? (
     <div className="relative">
-      <button
+      <button type="button"
         onClick={(e) => (menuOpen ? handleMenuClose() : handleMenuOpen(e))}
         className={`
         ${currentThemes.connectButton}
@@ -94,7 +94,7 @@ const WalletButton: React.FC<WalletButtonProps> = ({
       >
         <RiAccountCircleFill className="bwa-text-xl" />
         <span className="bwa-font-medium">
-          {balance
+          {balance != null
             ? `${(balance / 100_000_000).toFixed(5)} ${fractal ? " FB" : " BTC"}`
             : shortenString(walletDetails.cardinal, 5)
           }
@@ -170,7 +170,7 @@ const WalletButton: React.FC<WalletButtonProps> = ({
       )}
     </div>
   ) : (
-    <button
+    <button type="button"
       onClick={handleOpen}
       className={`
         ${currentThemes.connectButton}

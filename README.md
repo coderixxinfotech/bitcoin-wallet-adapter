@@ -5,7 +5,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/bitcoin-wallet-adapter.svg)](https://www.npmjs.com/package/bitcoin-wallet-adapter)
 [![GitHub stars](https://img.shields.io/github/stars/coderixxinfotech/bitcoin-wallet-adapter.svg?style=social&label=Star)](https://github.com/coderixxinfotech/bitcoin-wallet-adapter)
 
-A **production-ready** React library for Bitcoin wallet integration with professional UI/UX, comprehensive error handling, and support for **6+ popular Bitcoin wallets**. Built with TypeScript, Redux, and modern React patterns. 🚀
+A React and TypeScript adapter for UniSat, Xverse, OKX and Wizz. This branch contains unreleased changes. See [wallet capabilities and migration notes](#wallet-capabilities) before upgrading.
 
 ## ✨ Latest Features
 
@@ -13,14 +13,13 @@ A **production-ready** React library for Bitcoin wallet integration with profess
 - ⚡ **Real-time Balance Tracking** - Pending transaction awareness and accurate balance display  
 - 💸 **BTC Payment Integration** - Built-in `usePayBTC` hook with transaction ID capture
 - 🔒 **Professional Error Handling** - Comprehensive error management with detailed feedback
-- 📱 **6+ Wallet Support** - Unisat, Xverse, Leather, MagicEden, Phantom, OKX
-- 🌐 **Mainnet Ready** - Optimized for production Bitcoin mainnet usage
+- 📱 **Wallet support** - UniSat, Xverse, OKX and Wizz
 - 🔌 **Auto-disconnect on Network Change** - When you switch between mainnet/testnet, any connected wallet is automatically disconnected to prevent cross-network mismatches
 - 🖊️ **Sign-before-persist Sessions** - Wallet connections are only persisted after a successful BIP-322 signature. Sessions are verified on restore (signature + network + TTL)
 
 ## 🧙‍♂️ Tech Stack
 
-- ⚛️ **Frontend**: React 18, TypeScript, Material-UI
+- ⚛️ **Frontend**: React 18.2+ or 19, TypeScript, Material-UI
 - 🔄 **State Management**: Redux Toolkit with RTK Query
 - 🎨 **Styling**: Tailwind CSS, CSS-in-JS support
 - 🔐 **Security**: Network isolation, error boundaries, input validation
@@ -40,7 +39,7 @@ pnpm add bitcoin-wallet-adapter
 
 ### Complete Working Example
 
-Here's a **complete, production-ready implementation** you can copy and use immediately:
+Example integration for a client component
 
 ```typescript
 import React, { useState } from 'react';
@@ -77,7 +76,7 @@ function App() {
             buttonClassname="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-semibold shadow-lg transition-all"
             modalContainerClass="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
             modalContentClass="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6"
-            supportedWallets={["unisat", "xverse", "leather", "magiceden", "phantom", "okx"]}
+            supportedWallets={["unisat", "xverse", "okx", "wizz"]}
           />
         </header>
         
@@ -285,7 +284,7 @@ export default App;
 - **💾 Local Storage**: Remembers recipient addresses between sessions
 - **🎨 Professional UI**: High-contrast, accessible design with Tailwind CSS
 - **🔒 Error Handling**: Comprehensive error management with user-friendly messages
-- **📱 Multi-wallet Support**: Works with Unisat, Xverse, Leather, MagicEden, Phantom, OKX
+- **📱 Multi-wallet Support**: Works with UniSat, Xverse, OKX and Wizz
 
 ### 📋 Latest Project Status (v1.8.2)
 
@@ -294,7 +293,6 @@ export default App;
 - **Payment System**: Full BTC payment integration with transaction ID capture and pending balance awareness
 - **Error Handling**: Comprehensive error management with user-friendly feedback across all wallet operations
 - **Architecture Documentation**: Complete technical analysis and network switching constraint documentation
-- **Multi-wallet Support**: Production-ready support for 6+ major Bitcoin wallets
 - **Mainnet Optimization**: Optimized for production Bitcoin mainnet usage with proper network isolation
 
 #### 🔍 **Architectural Insights**
@@ -348,7 +346,7 @@ interface AuthOptionsArgs {
 }
 ```
 
-> 📝 Note: The `appDetails` field in `customAuthOptions` is primarily used by the Leather wallet.
+The legacy `appDetails` field is still accepted.
 
 
 ### 🔗 ConnectMultiButton
@@ -375,7 +373,7 @@ function WalletConnect() {
       balance={1000}
       connectionMessage="Please sign this message to authenticate your wallet ownership"
       fractal={true}
-      supportedWallets={["unisat", "xverse", "leather"]}
+      supportedWallets={["unisat", "xverse", "wizz"]}
     />
   );
 }
@@ -405,10 +403,10 @@ function WalletConnect() {
 The `supportedWallets` prop allows you to specify which wallets you want to support in your dApp. Pass an array of wallet names (in lowercase) to filter the available wallets. For example:
 
 ```jsx
-supportedWallets={["unisat", "xverse", "leather"]}
+supportedWallets={["unisat", "xverse", "wizz"]}
 ```
 
-This will only show the Unisat, Xverse, and Leather wallet options in the connect modal, even if other wallets are installed in the user's browser.
+This will only show the UniSat, Xverse, and Wizz wallet options in the connect modal, even if other wallets are installed in the user's browser.
 
 ### 🧩 Build a Custom Connect Button (Headless)
 
@@ -593,7 +591,7 @@ interface SignatureData {
   signature: string;    // The BIP-322 signature string
   message: string;      // The signed message
   address: string;      // Bitcoin address used for signing
-  wallet: string;       // Wallet type (e.g., "Unisat", "Xverse", "Leather")
+  wallet: string;       // Wallet type (e.g., "Unisat", "Xverse", "Wizz")
   network: string;      // Network used ("mainnet" or "testnet")
 }
 ```
@@ -718,8 +716,8 @@ const { balance, btcPrice } = useWalletBalance();
 console.log(balance.confirmed); // Confirmed BTC
 
 // Sign message
-const { signMessage } = useMessageSign();
-const signature = await signMessage({
+const { signMessage, result: signature } = useMessageSign();
+await signMessage({
   message: "Hello Bitcoin!",
   address: walletDetails.cardinal_address,
   wallet: walletDetails.wallet
@@ -795,13 +793,13 @@ import { throwBWAError, BWAErrorCode, BWAErrorSeverity } from 'bitcoin-wallet-ad
 
 // Throws error AND triggers snackbar notifications
 throwBWAError(
-  BWAErrorCode.WALLET_NOT_SUPPORTED, 
-  "Phantom wallet does not support this operation",
+  BWAErrorCode.UNSUPPORTED_OPERATION,
+  "This wallet does not support Rune transfers",
   {
     severity: BWAErrorSeverity.HIGH,
     context: { 
       operation: 'btc_payment',
-      walletType: 'Phantom' 
+      walletType: 'Wizz'
     }
   }
 );
@@ -884,16 +882,38 @@ function App() {
 
 
 
-## 👛 Supported Wallets
+## Wallet capabilities
 
-Bitcoin Wallet Adapter currently supports the following wallets:
+| Browser extension | Connect, message, BTC and PSBT | List inscriptions | Send inscription | Rune balances | Send Runes |
+| --- | --- | --- | --- | --- | --- |
+| [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet) | Yes | Yes | Yes | — | Rune ID |
+| [Xverse](https://docs.xverse.app/sats-connect/bitcoin-methods/runes_transfer) | Yes | Yes | Yes | Yes | Rune name |
+| [OKX](https://web3.okx.com/ua/onchainos/dev-docs/wallet/dapp-connect/chains/bitcoin/provider) | Yes | If exposed | Yes | — | — |
+| [Wizz](https://docs.wizz.cash/wizz-wallet/dev/wallet-api) | Yes | Yes | — | — | — |
 
-- 🦄 Unisat
-- 🌌 Xverse
-- 🐂 Leather/Hiro
-- 🔮 MagicEden
-- 👻 Phantom
-- 🅾️ OKX
+These are adapter routes tested with simulated providers. Check the extension version and selected network before use. Xverse exposes one RPC entry point, so its listed capabilities are candidates. A method can still fail with `UNSUPPORTED_OPERATION`. The other wallets are checked for individual methods. No asset request falls back to sending BTC.
+
+```tsx
+<ConnectMultiButton
+  supportedWallets={["unisat", "xverse", "okx", "wizz"]}
+  requiredCapabilities={["sendRune"]}
+/>
+```
+
+For custom interfaces, call `getAvailableWallets(network)` in the browser or read `useWalletConnect().availableWallets`. Use the lowercase `connector` as the stable identifier. A missing logo is an empty string. The adapter disconnects when it receives an account or chain change. Changing the app network does not switch the extension.
+
+- `useOrdinals().getInscriptions(offset = 0, limit = 20)` resolves to `{total, list}`. Each entry has an `inscriptionId`.
+- `useOrdinals().sendInscription({address, inscriptionId})` requests one transfer.
+- `useRunes().getRuneBalances()` returns balances with `runeName`, `amount` and `divisibility`.
+- `useRunes().sendRune({address, amount, runeId})` uses a UniSat ID such as `840000:1`. Xverse requires `runeName` instead of `runeId`. Supply a positive decimal string. The adapter forwards it unchanged. Check the wallet's expected units and displayed amount before approval.
+
+Call transfer methods from a user action. They resolve to a transaction ID and share a pending guard with `payBTC`. Inventory reads return promises directly. The hooks' `loading`, `result` and `error` fields track transfers.
+
+### Migrating from earlier versions
+
+Keep `ConnectMultiButton`, `ConnectButton`, `useWalletAddress`, `useSignTx` and the legacy `receipient` prop. The existing wallet names in saved addresses remain `Unisat`, `Xverse` and `Okx`. Wizz uses `Wizz`. Remove Leather, Magic Eden and Phantom from allowlists. These wallets cannot connect or restore sessions. The deprecated `useLeatherSign` import still resolves and reports `UNSUPPORTED_WALLET` in its error state. The legacy `meWallets` array is empty.
+
+In Next.js App Router, call hooks from a client component. The package entry point includes the client directive. React and React DOM are peer dependencies. Test with the packed branch build before upgrading production apps.
 
 ## 🎨 Headless Hooks (Advanced Usage)
 
@@ -954,7 +974,7 @@ function CustomWalletConnect() {
               onClick={() => connect(wallet.connector)}
               disabled={isLoading}
             >
-              <img src={wallet.logo} alt={wallet.label} />
+              {wallet.logo && <img src={wallet.logo} alt="" />}
               {wallet.label}
             </button>
           ))}
@@ -1015,87 +1035,33 @@ function CustomBalanceDisplay() {
 
 #### ✍️ useWalletSigning
 
-Handle message and transaction signing:
+Use the connected address and selected network when signing a message.
 
-```typescript
-import { useWalletSigning } from 'bitcoin-wallet-adapter';
+```tsx
+import { useNetwork, useWalletConnect, useWalletSigning } from "bitcoin-wallet-adapter";
 
-function CustomSigning() {
-  const {
-    // Signing State
-    isLoading,
-    error,
-    lastSignature,
-    
-    // Actions
-    signMessage,
-    signTransaction,
-    signPSBT,
-    
-    // Utilities
-    verifySignature,
-    clearError
-  } = useWalletSigning();
-
-  const handleSignMessage = async () => {
+function SignMessage({ message }: { message: string }) {
+  const { currentWallet } = useWalletConnect();
+  const { network } = useNetwork();
+  const { signMessage, isLoading, error } = useWalletSigning();
+  if (!currentWallet) return null;
+  const sign = async () => {
     try {
-      const signature = await signMessage({
-        message: "Hello Bitcoin!",
-        address: "current-wallet-address"
-      });
-      console.log("Message signed:", signature);
-    } catch (err) {
-      console.error("Signing failed:", err);
+      await signMessage({ network, address: currentWallet.ordinal, wallet: currentWallet.wallet, message });
+    } catch {
+      // The hook exposes the error below.
     }
   };
-
-  const handleSignTransaction = async () => {
-    try {
-      const result = await signTransaction({
-        psbt: "your-psbt-here",
-        action: "sell"
-      });
-      console.log("Transaction signed:", result);
-    } catch (err) {
-      console.error("Transaction signing failed:", err);
-    }
-  };
-
-  return (
-    <div className="signing-interface">
-      <div className="signing-actions">
-        <button 
-          onClick={handleSignMessage}
-          disabled={isLoading}
-        >
-          {isLoading ? 'Signing...' : 'Sign Message'}
-        </button>
-        
-        <button 
-          onClick={handleSignTransaction}
-          disabled={isLoading}
-        >
-          {isLoading ? 'Signing...' : 'Sign Transaction'}
-        </button>
-      </div>
-
-      {lastSignature && (
-        <div className="signature-result">
-          <h4>Last Signature:</h4>
-          <pre>{JSON.stringify(lastSignature, null, 2)}</pre>
-        </div>
-      )}
-
-      {error && (
-        <div className="error-message">
-          <p>Error: {error.message}</p>
-          <button onClick={clearError}>Clear Error</button>
-        </div>
-      )}
-    </div>
-  );
+  return <>
+    <button disabled={isLoading} onClick={sign}>Sign message</button>
+    {error && <p role="alert">{error.message}</p>}
+  </>;
 }
 ```
+
+`useSignTx().signTx(options)` accepts a base64 PSBT and stores the base64 response in `result`. Each input has an address, a list of indexes, a public key (`publickey`) and a `sighash`. The sell action preserves per-input sighashes and requires Xverse's legacy signing method. The individual UniSat, OKX and Wizz hooks accept hex. The Xverse hook accepts base64.
+
+`useWalletSigning().signPSBT(hex, {inputs})` returns hex. Xverse requires explicit inputs. Passing `broadcast: true` requests a transaction ID only on providers exposing `pushPsbt`. Leave it off for signing alone. The legacy `signTransaction` placeholder reports `UNSUPPORTED_OPERATION`.
 
 ### 🎨 Building Custom Components
 
@@ -1124,7 +1090,7 @@ function CompleteCustomWallet() {
               className="wallet-option"
               onClick={() => connect(wallet.connector)}
             >
-              <img src={wallet.logo} alt={wallet.label} />
+              {wallet.logo && <img src={wallet.logo} alt="" />}
               <span>{wallet.label}</span>
             </div>
           ))}

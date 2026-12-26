@@ -235,7 +235,7 @@ const WalletConnectDemo: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="flex items-center gap-2 text-sm text-blue-800">
             <span className="text-emerald-600 font-semibold">✅</span>
-            <span>Multi-wallet support (Unisat, Xverse, Leather, etc.)</span>
+            <span>Multi-wallet support (UniSat, Xverse, OKX and Wizz)</span>
           </div>
           <div className="flex items-center gap-2 text-sm text-blue-800">
             <span className="text-emerald-600 font-semibold">✅</span>

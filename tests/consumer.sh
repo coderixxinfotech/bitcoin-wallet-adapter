@@ -6,14 +6,15 @@ trap 'rm -rf "$scratch"' EXIT
 npm pack --ignore-scripts --silent --pack-destination "$scratch"
 cd "$scratch"
 npm init -y >/dev/null
-npm install --ignore-scripts --no-audit --no-fund ./bitcoin-wallet-adapter-*.tgz react@18 react-dom@18 @types/react@18 typescript@5
+npm install --ignore-scripts --no-audit --no-fund ./bitcoin-wallet-adapter-*.tgz "react@${REACT_MAJOR:-18}" "react-dom@${REACT_MAJOR:-18}" "@types/react@${REACT_MAJOR:-18}" typescript@5
 cat > consumer.ts <<'TS'
-import { usePayBTC, useWalletBalance } from "bitcoin-wallet-adapter";
+import { usePayBTC, useWalletBalance, useWalletAddress, useSignTx, useOrdinals, useRunes, useLeatherSign, ConnectMultiButton } from "bitcoin-wallet-adapter";
 function useExample() {
   const { payBTC } = usePayBTC();
   const { balance } = useWalletBalance({ allowExplorer: false });
   return {
-    balance,
+    balance, ConnectMultiButton, address: useWalletAddress(), sign: useSignTx().signTx,
+    legacy: useLeatherSign(), ordinals: useOrdinals(), runes: useRunes(),
     pay: (address: string, amount: number): Promise<string> => payBTC({ address, amount })
   };
 }

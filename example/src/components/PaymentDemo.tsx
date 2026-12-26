@@ -229,24 +229,7 @@ const PaymentDemo: React.FC = () => {
         </div>
       </div>
 
-      {/* Supported Wallets */}
-      <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
-        <h4 className="font-semibold text-purple-800 mb-2">Payment Demo Features:</h4>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-          <div className="flex items-center">
-            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
-            <strong>Leather:</strong> Full support
-          </div>
-          <div className="flex items-center">
-            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
-            <strong>Xverse:</strong> Full support
-          </div>
-          <div className="flex items-center">
-            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
-            <strong>Unisat:</strong> Full support
-          </div>
-        </div>
-      </div>
+      <p>BTC payments require a connected UniSat, Xverse, OKX or Wizz wallet with payment support.</p>
 
       {/* Instructions */}
       <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">

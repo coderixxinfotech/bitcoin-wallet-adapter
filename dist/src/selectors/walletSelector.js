@@ -1,11 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.walletAddressSelector = void 0;
-const reselect_1 = require("reselect");
+const toolkit_1 = require("@reduxjs/toolkit");
 // Basic selector to get walletDetails from the state
 const getWalletDetails = (state) => state.general.walletDetails;
 // Memoized selector to compute the wallet address details
-exports.walletAddressSelector = (0, reselect_1.createSelector)(getWalletDetails, (walletDetails) => {
+exports.walletAddressSelector = (0, toolkit_1.createSelector)(getWalletDetails, (walletDetails) => {
     if (!walletDetails) {
         return null;
     }

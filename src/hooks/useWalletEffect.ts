@@ -1,48 +1,33 @@
-// What happens in this file:
-// - Subscribes to wallet provider events to auto-disconnect on account/network changes
-// - Relies solely on Redux network (redux_network) instead of a separate network prop
 import { useEffect } from "react";
+import { injected, walletId, walletNames } from "../utils/providers";
+import type { Network } from "../utils/network";
+import type { WalletDetails } from "../types";
 
-interface WalletDetails {
-  wallet: string;
-}
-
-const useWalletEffect = (
-  walletDetails: WalletDetails | null,
-  disconnect: () => void,
-  redux_network?: string
-) => {
+export default function useWalletEffect(account: WalletDetails | null, disconnect: () => void, network: Network) {
   useEffect(() => {
-    const listeners: Array<{ remove: () => void }> = [];
-
-    const addListener = (obj: any, events: string[]) => {
-      if (!obj?.on || !obj?.removeListener) return;
-      events.forEach((event) => {
-        obj.on(event, disconnect);
-        listeners.push({
-          remove: () => obj.removeListener(event, disconnect),
-        });
-      });
-    };
-
-    if (walletDetails) {
-      const wallet = walletDetails.wallet.toLowerCase() as string;
-
-      if (wallet === "okx") {
-        const okx = (window as any).okxwallet;
-        addListener(redux_network === "testnet" ? okx?.bitcoinTestnet : okx?.bitcoin,
-          ["accountsChanged", "accountChanged"]);
-      } else if (wallet === "unisat") {
-        const unisat = (window as any).unisat;
-        if (unisat) addListener(unisat, ["accountsChanged", "networkChanged"]);
+    if (!account || !Object.prototype.hasOwnProperty.call(walletNames, account.wallet?.toLowerCase())) return;
+    const id = walletId(account.wallet);
+    const provider = injected(id, network, account.fractal);
+    if (!provider) return;
+    const cleanups: Array<() => void> = [];
+    const events = id === "xverse" ? ["accountChange", "networkChange", "networkChangeV2", "disconnect"]
+      : ["accountsChanged", "accountChanged", "networkChanged", "chainChanged", "disconnect"];
+    const subscribe = id === "xverse" ? provider.addListener : provider.on;
+    const remove = provider.removeListener ?? provider.off;
+    if (typeof subscribe !== "function" || (id !== "xverse" && typeof remove !== "function")) return;
+    for (const event of events) {
+      try {
+        const unsubscribe = subscribe.call(provider, event, disconnect);
+        if (typeof unsubscribe === "function") cleanups.push(unsubscribe);
+        else if (typeof remove === "function") cleanups.push(() => remove.call(provider, event, disconnect));
+      } catch {
+        // Older extensions may reject unknown event names.
       }
     }
-
-    // Cleanup function
     return () => {
-      listeners.forEach((listener) => listener.remove());
+      for (const cleanup of cleanups) {
+        try { cleanup(); } catch { /* The extension may already be disconnected. */ }
+      }
     };
-  }, [walletDetails, redux_network, disconnect]);
-};
-
-export default useWalletEffect;
+  }, [account, disconnect, network]);
+}

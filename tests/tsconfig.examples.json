@@ -2,6 +2,8 @@
   "extends": "../example/tsconfig.json",
   "compilerOptions": { "incremental": false, "types": ["react", "react-dom"] },
   "include": [
+    "../example/src/components/WalletConnectDemo.tsx",
+    "../example/src/components/MessageSignDemo.tsx",
     "../example/src/components/PaymentDemo.tsx",
     "../example/src/components/PayButton.tsx",
     "../example/src/components/BalanceDemo.tsx"
