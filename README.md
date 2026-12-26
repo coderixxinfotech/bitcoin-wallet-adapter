@@ -97,9 +97,9 @@ function App() {
 // 📊 Wallet Dashboard Component  
 function WalletDashboard() {
   const walletDetails = useWalletAddress();
-  const { balance, btcPrice, refreshBalance, loading } = useWalletBalance();
+  const { balance, btcPrice, fetchBalance, isLoading: loading } = useWalletBalance();
   
-  if (!walletDetails.cardinal) {
+  if (!walletDetails?.cardinal_address) {
     return (
       <div className="max-w-2xl mx-auto">
         <div className="bg-white rounded-xl shadow-lg p-8 text-center">
@@ -123,7 +123,7 @@ function WalletDashboard() {
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-xl font-bold text-slate-800">💰 Balance</h3>
             <button
-              onClick={refreshBalance}
+              onClick={fetchBalance}
               disabled={loading}
               className="text-blue-600 hover:text-blue-700 font-medium disabled:opacity-50"
             >
@@ -135,18 +135,18 @@ function WalletDashboard() {
             <div className="flex justify-between items-center">
               <span className="text-slate-600">Confirmed:</span>
               <span className="font-bold text-2xl text-emerald-600">
-                {(balance?.confirmed || 0).toFixed(8)} BTC
+                {balance.confirmed === null ? "Unavailable" : balance.confirmed.toFixed(8) + " BTC"}
               </span>
             </div>
             
             <div className="flex justify-between items-center">
               <span className="text-slate-600">USD Value:</span>
               <span className="font-semibold text-slate-800">
-                ${((balance?.confirmed || 0) * btcPrice).toFixed(2)}
+                {balance.usd === null ? "Unavailable" : "$" + balance.usd.toFixed(2)}
               </span>
             </div>
             
-            {(balance?.unconfirmed || 0) > 0 && (
+            {balance.unconfirmed !== null && balance.unconfirmed !== 0 && (
               <div className="flex justify-between items-center">
                 <span className="text-slate-600">Pending:</span>
                 <span className="font-medium text-orange-600">
@@ -172,15 +172,15 @@ function WalletDashboard() {
             <div>
               <span className="text-slate-600 text-sm">Cardinal Address:</span>
               <p className="font-mono text-sm bg-slate-100 p-2 rounded truncate">
-                {walletDetails.cardinal}
+                {walletDetails.cardinal_address}
               </p>
             </div>
             
-            {walletDetails.ordinal && (
+            {walletDetails.ordinal_address && (
               <div>
                 <span className="text-slate-600 text-sm">Ordinal Address:</span>
                 <p className="font-mono text-sm bg-slate-100 p-2 rounded truncate">
-                  {walletDetails.ordinal}
+                  {walletDetails.ordinal_address}
                 </p>
               </div>
             )}
@@ -195,32 +195,19 @@ function WalletDashboard() {
 function PaymentInterface() {
   const walletDetails = useWalletAddress();
   const { payBTC, loading, error } = usePayBTC();
-  const [recipient, setRecipient] = useState(
-    localStorage.getItem('btc-recipient') || ''
-  );
+  const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState(1000); // satoshis
   const [lastTxId, setLastTxId] = useState<string | null>(null);
   
-  if (!walletDetails.cardinal) return null;
+  if (!walletDetails?.cardinal_address) return null;
   
   const handlePayment = async () => {
     try {
-      const result = await payBTC({
-        address: recipient,
-        amount: amount
-      });
-      
-      // Handle both string (txId) and object responses
-      const txId = typeof result === 'string' ? result : result.txid || result.transactionId;
+      setLastTxId(null);
+      const txId = await payBTC({ address: recipient, amount });
       setLastTxId(txId);
-      
-      // Save recipient for next time
-      localStorage.setItem('btc-recipient', recipient);
-      
-      alert(`✅ Payment sent! Transaction ID: ${txId}`);
-    } catch (err: any) {
-      console.error('Payment failed:', err);
-      alert(`❌ Payment failed: ${err.message}`);
+    } catch (err) {
+      // Display the hook error. Never retry an uncertain transfer automatically.
     }
   };
   
@@ -312,7 +299,7 @@ export default App;
 
 #### 🔍 **Architectural Insights**
 - **Network Management**: Network is managed via the library's internal Redux store. Set an initial network with `WalletProvider`'s `customAuthOptions.network` and change it at runtime by dispatching the `setNetwork('mainnet'|'testnet')` action or using the `useNetwork()` hook.
-- **Hook Design**: All hooks (`useWalletBalance`, `usePayBTC`, `useMessageSign`, `useWalletConnect`) read the network from Redux and do not accept a network parameter.
+- **Hook Design**: All hooks (`useWalletBalance`, `usePayBTC`, `useMessageSign`, `useWalletConnect`) read the network from Redux and use it by default. For payments, an optional network must match the selected network.
 - **Module Boundaries**: Do not pass `network` props to components. Use the Redux-managed network only.
 - **Security**: Proper network isolation prevents cross-network transaction issues
 
@@ -723,7 +710,7 @@ import {
 
 // Get wallet info
 const walletDetails = useWalletAddress();
-console.log(walletDetails.cardinal); // Payment address
+console.log(walletDetails.cardinal_address); // Payment address
 console.log(walletDetails.wallet);   // Wallet name
 
 // Get balance
@@ -734,7 +721,7 @@ console.log(balance.confirmed); // Confirmed BTC
 const { signMessage } = useMessageSign();
 const signature = await signMessage({
   message: "Hello Bitcoin!",
-  address: walletDetails.cardinal,
+  address: walletDetails.cardinal_address,
   wallet: walletDetails.wallet
 });
 
@@ -745,6 +732,12 @@ const txId = await payBTC({
   amount: 1000, // satoshis
 });
 ```
+
+### Payment and balance behavior
+
+Amounts are positive integer satoshis. The hook resolves to a transaction ID and also stores it in `result`. Concurrent submissions on one store are rejected. If the wallet response is incomplete or interrupted, check wallet history before retrying. A transaction ID does not establish confirmation.
+
+For wallets without native balance support, `useWalletBalance()` sends the payment address to BlockCypher on mainnet or Testnet3. Pass `{ allowExplorer: false }` to disable this fallback. An unavailable balance has `btc: null`. A successful empty account has `btc: 0`.
 
 ## 🚨 Professional Error Handling System
 
@@ -989,11 +982,8 @@ function CustomBalanceDisplay() {
     error,
     
     // Actions
-    refreshBalance,
-    
-    // Utilities
-    formatBalance,
-    formatPrice
+    fetchBalance,
+    formatBalance
   } = useWalletBalance();
 
   return (
@@ -1005,15 +995,15 @@ function CustomBalanceDisplay() {
         ) : (
           <>
             <div className="btc-balance">
-              <span>{formatBalance(balance.btc || 0)} BTC</span>
-              <small>${formatPrice((balance.btc || 0) * btcPrice)}</small>
+              <span>{balance.btc === null ? "Unavailable" : formatBalance(balance.btc) + " BTC"}</span>
+              <small>{balance.usd === null ? "" : "$" + balance.usd.toFixed(2)}</small>
             </div>
             <div className="sats-balance">
-              <span>{balance.sats?.toLocaleString()} sats</span>
+              <span>{balance.btc === null ? "" : Math.round(balance.btc * 1e8) + " sats"}</span>
             </div>
           </>
         )}
-        <button onClick={refreshBalance} disabled={isLoading}>
+        <button onClick={fetchBalance} disabled={isLoading}>
           Refresh Balance
         </button>
         {error && <p className="error">{error.message}</p>}
@@ -1154,8 +1144,8 @@ function CompleteCustomWallet() {
 
       <div className="wallet-content">
         <div className="balance-section">
-          <h3>Balance: {formatBalance(balance.btc || 0)} BTC</h3>
-          <small>{balance.sats?.toLocaleString()} sats</small>
+          <h3>Balance: {balance.btc === null ? "Unavailable" : formatBalance(balance.btc) + " BTC"}</h3>
+          <small>{balance.btc === null ? "" : Math.round(balance.btc * 1e8) + " sats"}</small>
         </div>
 
         <div className="actions-section">

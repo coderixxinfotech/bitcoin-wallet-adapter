@@ -10,6 +10,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.useWalletSigning = void 0;
+const network_1 = require("../utils/network");
 const react_1 = require("react");
 const react_redux_1 = require("react-redux");
 const react_2 = require("@wallet-standard/react");
@@ -27,6 +28,7 @@ const useWalletSigning = () => {
     const dispatch = (0, react_redux_1.useDispatch)();
     const { wallets: testWallets } = (0, react_2.useWallets)();
     const walletDetails = (0, react_redux_1.useSelector)((state) => state.general.walletDetails);
+    const network = (0, react_redux_1.useSelector)((state) => state.general.network);
     const signature = (0, react_redux_1.useSelector)((state) => state.general.signature);
     const [isLoading, setIsLoading] = (0, react_1.useState)(false);
     const [error, setError] = (0, react_1.useState)(null);
@@ -34,6 +36,9 @@ const useWalletSigning = () => {
      * Sign a message with the connected wallet
      */
     const signMessage = (0, react_1.useCallback)((options) => __awaiter(void 0, void 0, void 0, function* () {
+        if (options.network !== network) {
+            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
+        }
         if (!(walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal)) {
             (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_CONNECTED, "No wallet is currently connected for message signing", {
                 severity: errorHandler_1.BWAErrorSeverity.HIGH,
@@ -92,7 +97,7 @@ const useWalletSigning = () => {
         finally {
             setIsLoading(false);
         }
-    }), [walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal, dispatch]);
+    }), [walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal, dispatch, network]);
     /**
      * Verify a message signature
      */
@@ -101,7 +106,6 @@ const useWalletSigning = () => {
             return bip322_js_1.Verifier.verifySignature(address, message, signature);
         }
         catch (err) {
-            console.error("Signature verification failed:", err);
             return false;
         }
     }), []);
@@ -109,6 +113,9 @@ const useWalletSigning = () => {
      * Sign a transaction
      */
     const signTransaction = (0, react_1.useCallback)((options) => __awaiter(void 0, void 0, void 0, function* () {
+        if (options.network !== network) {
+            (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
+        }
         if (!(walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal)) {
             (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_CONNECTED, "No wallet is currently connected for transaction signing", {
                 severity: errorHandler_1.BWAErrorSeverity.HIGH,
@@ -172,7 +179,7 @@ const useWalletSigning = () => {
         finally {
             setIsLoading(false);
         }
-    }), [walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal, dispatch]);
+    }), [walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.cardinal, dispatch, network]);
     /**
      * Sign a PSBT (Partially Signed Bitcoin Transaction)
      */
@@ -317,8 +324,8 @@ const useWalletSigning = () => {
         return response.signature;
     });
     const signMessageOKX = (options) => __awaiter(void 0, void 0, void 0, function* () {
-        var _b;
-        if (!((_b = window.okxwallet) === null || _b === void 0 ? void 0 : _b.bitcoin)) {
+        const provider = (0, network_1.getOkxProvider)(window, network, options);
+        if (!provider) {
             (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "OKX wallet is not available for message signing", {
                 severity: errorHandler_1.BWAErrorSeverity.HIGH,
                 context: {
@@ -327,7 +334,7 @@ const useWalletSigning = () => {
                 }
             });
         }
-        const response = yield window.okxwallet.bitcoin.signMessage(options.message, "ecdsa");
+        const response = yield provider.signMessage(options.message, "ecdsa");
         return response;
     });
     const signMessageMagicEden = (options) => __awaiter(void 0, void 0, void 0, function* () {
@@ -412,8 +419,8 @@ const useWalletSigning = () => {
         });
     });
     const signTransactionPhantom = (options) => __awaiter(void 0, void 0, void 0, function* () {
-        var _c;
-        if (!((_c = window.phantom) === null || _c === void 0 ? void 0 : _c.bitcoin)) {
+        var _b;
+        if (!((_b = window.phantom) === null || _b === void 0 ? void 0 : _b.bitcoin)) {
             (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "Phantom wallet is not available for transaction signing", {
                 severity: errorHandler_1.BWAErrorSeverity.HIGH,
                 context: {
@@ -435,8 +442,8 @@ const useWalletSigning = () => {
         });
     });
     const signTransactionOKX = (options) => __awaiter(void 0, void 0, void 0, function* () {
-        var _d;
-        if (!((_d = window.okxwallet) === null || _d === void 0 ? void 0 : _d.bitcoin)) {
+        const provider = (0, network_1.getOkxProvider)(window, network, options);
+        if (!provider) {
             (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.WALLET_NOT_FOUND, "OKX wallet is not available or not installed", {
                 severity: errorHandler_1.BWAErrorSeverity.HIGH,
                 context: {

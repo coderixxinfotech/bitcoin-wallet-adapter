@@ -142,22 +142,16 @@ class BWAErrorManager {
 
   // Emit error to all registered handlers
   emitError(error: BWAError): void {
-    console.log('🚀 BWAErrorManager - emitError called with:', error);
-    console.log('📝 BWAErrorManager - Registered handlers count:', this.handlers.size);
-    
     this.errorHistory.push(error);
     if (this.errorHistory.length > this.maxHistorySize) {
       this.errorHistory = this.errorHistory.slice(-this.maxHistorySize);
     }
     
-    let handlerIndex = 0;
     this.handlers.forEach((handler) => {
-      handlerIndex++;
-      console.log(`💬 BWAErrorManager - Calling handler ${handlerIndex}`);
       try {
         handler(error);
-      } catch (handlerError) {
-        console.error('Error handler failed:', handlerError);
+      } catch {
+        // A subscriber must not interrupt other handlers or replace the original error.
       }
     });
 
@@ -167,18 +161,6 @@ class BWAErrorManager {
         detail: error.toJSON()
       });
       window.dispatchEvent(event);
-    }
-
-    // Console logging for development
-    if (process.env.NODE_ENV === 'development') {
-      console.group(`🚨 BWA ${error.severity.toUpperCase()} Error: ${error.code}`);
-      console.error('Message:', error.message);
-      console.error('Context:', error.context);
-      if (error.originalError) {
-        console.error('Original Error:', error.originalError);
-      }
-      console.error('Stack:', error.stack);
-      console.groupEnd();
     }
   }
 

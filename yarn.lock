@@ -2998,6 +2998,7 @@ __metadata:
     autoprefixer: "npm:^10.4.15"
     axios: "npm:^1.8.2"
     bip322-js: "npm:^2.0.0"
+    bitcoinjs-lib: "npm:6.1.6"
     copyfiles: "npm:2.4.1"
     jest: "npm:^29.6.2"
     jest-environment-jsdom: "npm:^29.6.2"
@@ -3021,7 +3022,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"bitcoinjs-lib@npm:^6.1.5":
+"bitcoinjs-lib@npm:6.1.6, bitcoinjs-lib@npm:^6.1.5":
   version: 6.1.6
   resolution: "bitcoinjs-lib@npm:6.1.6"
   dependencies:

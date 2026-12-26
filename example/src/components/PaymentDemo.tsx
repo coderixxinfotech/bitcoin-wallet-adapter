@@ -1,5 +1,5 @@
 // Component: Demonstrates sending BTC payments with validation and result display
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { usePayBTC, useWalletAddress, useWalletBalance, useNetwork } from 'bitcoin-wallet-adapter';
 
 /**
@@ -9,8 +9,8 @@ import { usePayBTC, useWalletAddress, useWalletBalance, useNetwork } from 'bitco
  * - BTC payment functionality using usePayBTC hook
  * - Payment transaction states and results
  * - Wallet balance display with BTC and USD amounts
- * - Manual recipient address input with localStorage persistence
- * - Quick test amounts and recipient selection
+ * - Manual recipient address input
+ * - Quick test amounts
  * - Input validation and error handling
  * - Transaction confirmation and error display
  */
@@ -20,31 +20,17 @@ const PaymentDemo: React.FC = () => {
   const { loading: paymentLoading, result: paymentResult, error: paymentError, payBTC } = usePayBTC();
   const net = useNetwork();
 
-  // Load recipient from localStorage or use default
-  const [recipient, setRecipient] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('btc_payment_recipient') || 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
-    }
-    return 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
-  });
-
-  const [amount, setAmount] = useState('0.001');
-
-  // Save recipient to localStorage whenever it changes
-  useEffect(() => {
-    if (recipient) {
-      localStorage.setItem('btc_payment_recipient', recipient);
-    }
-  }, [recipient]);
-
-  // Convert BTC to satoshis
-  const amountSats = Math.round(parseFloat(amount || '0') * 100000000);
+  const [recipient, setRecipient] = useState("");
+  const [amount, setAmount] = useState("");
+  const [whole, fraction = ""] = amount.split(".");
+  const amountSats = Number(whole + fraction.padEnd(8, "0"));
 
   // Predefined test amounts in BTC
   const testAmounts = ['0.0001', '0.001', '0.01', '0.05'];
 
 
-  const isValidAmount = parseFloat(amount) > 0;
+  const isValidAmount = /^\d+(\.\d{1,8})?$/.test(amount) &&
+    Number.isSafeInteger(amountSats) && amountSats > 0 && amountSats <= 2100000000000000;
   const isValidRecipient = recipient && recipient.length > 20; // Basic validation
 
   // Handle payment execution
@@ -54,9 +40,9 @@ const PaymentDemo: React.FC = () => {
     }
     
     try {
-      await payBTC({ address: recipient, amount: amountSats, network: (net?.network as 'mainnet' | 'testnet') || 'mainnet' });
-    } catch (error) {
-      console.error('Payment failed:', error);
+      await payBTC({ address: recipient, amount: amountSats });
+    } catch {
+      // The hook reports the error below.
     }
   };
 
@@ -109,7 +95,7 @@ const PaymentDemo: React.FC = () => {
 
           <div className="space-y-1">
             <div className="text-lg font-bold text-blue-900">
-              {balance?.total !== null ? `${balance.total} BTC` : 'Loading...'}
+              {balance?.total !== null ? `${balance.total} BTC` : balanceLoading ? 'Loading...' : 'Unavailable'}
               {balance?.total === 0 && (balance?.unconfirmed || 0) < 0 && (
                 <span className="text-xs text-amber-600 ml-2 font-normal">(Pending transaction)</span>
               )}
@@ -123,9 +109,9 @@ const PaymentDemo: React.FC = () => {
               </div>
             )}
             <div className="text-xs text-blue-600 space-y-1">
-              <div>Confirmed: <span className="font-semibold">{balance?.confirmed || 'N/A'} BTC</span></div>
+              <div>Confirmed: <span className="font-semibold">{balance?.confirmed ?? 'N/A'} BTC</span></div>
               <div>Unconfirmed: <span className={`font-semibold ${(balance?.unconfirmed || 0) < 0 ? 'text-amber-600' : 'text-green-600'}`}>
-                {balance?.unconfirmed || 'N/A'} BTC
+                {balance?.unconfirmed ?? 'N/A'} BTC
                 {(balance?.unconfirmed || 0) < 0 && <span className="ml-1">(Outgoing)</span>}
               </span></div>
             </div>
@@ -167,7 +153,7 @@ const PaymentDemo: React.FC = () => {
 
         {/* Recipient Input */}
         <div className="mb-4">
-          <label className="block text-sm font-medium text-slate-700 mb-2">Recipient Address</label>
+          <label className="block text-sm font-medium text-slate-700 mb-2">Recipient Address ({net.network})</label>
           <input
             type="text"
             value={recipient}
@@ -185,7 +171,7 @@ const PaymentDemo: React.FC = () => {
             <strong>⚠️ Please check:</strong>
             <ul className="list-disc list-inside mt-1 text-yellow-800">
               {!walletDetails?.connected && <li>Connect a wallet first</li>}
-              {!isValidAmount && <li>Enter a valid amount greater than 0</li>}
+              {!isValidAmount && <li>Use a positive BTC amount with up to 8 decimal places</li>}
               {!isValidRecipient && <li>Enter a valid Bitcoin address</li>}
             </ul>
           </div>
@@ -201,27 +187,9 @@ const PaymentDemo: React.FC = () => {
 
         {paymentResult && (
           <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
-            <h4 className="font-semibold text-green-800 mb-2">Payment Successful!</h4>
+            <h4 className="font-semibold text-green-800 mb-2">Transaction submitted</h4>
             <div className="space-y-2 text-sm text-green-700">
-              <p><strong>Transaction ID:</strong> <code className="bg-green-100 px-2 py-1 rounded text-xs">{
-                typeof paymentResult === 'string' 
-                  ? paymentResult 
-                  : (paymentResult as any)?.txid || 
-                    (paymentResult as any)?.transactionId || 
-                    (paymentResult as any)?.id || 
-                    (paymentResult as any)?.hash || 
-                    'N/A'
-              }</code></p>
-              <p><strong>Amount:</strong> {amount} BTC ({amountSats.toLocaleString()} sats)</p>
-              <p><strong>Recipient:</strong> <code className="bg-green-100 px-2 py-1 rounded text-xs">{recipient}</code></p>
-              
-              {/* Debug: Show full result structure */}
-              <details className="mt-3">
-                <summary className="cursor-pointer text-xs text-green-600 hover:text-green-800">Debug: Show full result</summary>
-                <pre className="mt-2 p-2 bg-green-100 rounded text-xs overflow-auto">
-                  {JSON.stringify(paymentResult, null, 2)}
-                </pre>
-              </details>
+              <p>Transaction ID <code className="break-all">{paymentResult}</code></p>
             </div>
           </div>
         )}
@@ -286,8 +254,7 @@ const PaymentDemo: React.FC = () => {
         <ol className="list-decimal list-inside space-y-1 text-sm text-amber-800">
           <li>Connect a wallet using the button at the top of the page</li>
           <li>Enter or select an amount to send (use small amounts for testing)</li>
-          <li>Enter or select a recipient Bitcoin address</li>
-          <li>Click the &quot;Pay&quot; button to initiate the transaction</li>
+          <li>Enter a recipient Bitcoin address on the selected network</li>
           <li>Click the green &quot;Pay X BTC&quot; button to initiate the transaction</li>
           <li>Approve the transaction in your wallet popup</li>
           <li>The transaction will be broadcast to the Bitcoin network</li>

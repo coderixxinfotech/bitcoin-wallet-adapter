@@ -74,15 +74,15 @@ const BalanceDemo: React.FC = () => {
                             <div className="space-y-2 text-sm">
                                 <div className="flex justify-between">
                                     <span className="text-slate-600">Total BTC:</span>
-                                    <span className="font-mono font-semibold">{formatBalance(balance.total || 0, 8)} BTC</span>
+                                    <span className="font-mono font-semibold">{balance.total === null ? "Unavailable" : formatBalance(balance.total, 8) + " BTC"}</span>
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-slate-600">Confirmed:</span>
-                                    <span className="font-mono">{formatBalance(balance.confirmed || 0, 8)} BTC</span>
+                                    <span className="font-mono">{balance.confirmed === null ? "Unavailable" : formatBalance(balance.confirmed, 8) + " BTC"}</span>
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-slate-600">Unconfirmed:</span>
-                                    <span className="font-mono">{formatBalance(balance.unconfirmed || 0, 8)} BTC</span>
+                                    <span className="font-mono">{balance.unconfirmed === null ? "Unavailable" : formatBalance(balance.unconfirmed, 8) + " BTC"}</span>
                                 </div>
                                 {balance.usd !== null && (
                                     <div className="flex justify-between pt-2 border-t border-emerald-200">

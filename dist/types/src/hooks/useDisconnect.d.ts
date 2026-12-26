@@ -1,2 +1,1 @@
-declare const useDisconnect: () => () => void;
-export default useDisconnect;
+export default function useDisconnect(): () => void;

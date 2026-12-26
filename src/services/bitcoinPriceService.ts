@@ -100,7 +100,6 @@ class BitcoinPriceService {
       return this.cache;
     }
 
-    console.log('🪙 Fetching Bitcoin prices from multiple sources...');
 
     const promises = this.sources.map(source => this.fetchFromSource(source));
     const results = await Promise.allSettled(promises);
@@ -140,12 +139,6 @@ class BitcoinPriceService {
     // Cache the response
     this.cache = response;
     this.lastFetch = now;
-
-    console.log('🪙 Bitcoin price fetch complete:', {
-      successfulSources: prices.length,
-      failedSources: errors.length,
-      averagePrice: averagePrice.toFixed(2),
-    });
 
     return response;
   }

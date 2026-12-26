@@ -16,6 +16,7 @@ const useWalletEffect = (
     const listeners: Array<{ remove: () => void }> = [];
 
     const addListener = (obj: any, events: string[]) => {
+      if (!obj?.on || !obj?.removeListener) return;
       events.forEach((event) => {
         obj.on(event, disconnect);
         listeners.push({
@@ -28,15 +29,9 @@ const useWalletEffect = (
       const wallet = walletDetails.wallet.toLowerCase() as string;
 
       if (wallet === "okx") {
-        const { bitcoin, fractalBitcoin, bitcoinTestnet } = (window as any)
-          .okxwallet;
-        if (bitcoin)
-          addListener(bitcoin, ["accountsChanged", "accountChanged"]);
-        if (fractalBitcoin)
-          addListener(fractalBitcoin, ["accountsChanged", "accountChanged"]);
-        if (redux_network === "testnet" && bitcoinTestnet) {
-          addListener(bitcoinTestnet, ["accountsChanged", "accountChanged"]);
-        }
+        const okx = (window as any).okxwallet;
+        addListener(redux_network === "testnet" ? okx?.bitcoinTestnet : okx?.bitcoin,
+          ["accountsChanged", "accountChanged"]);
       } else if (wallet === "unisat") {
         const unisat = (window as any).unisat;
         if (unisat) addListener(unisat, ["accountsChanged", "networkChanged"]);

@@ -7,8 +7,28 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn build
+      - run: yarn tsc -p tests/tsconfig.examples.json
+      - run: yarn test --runInBand
+      - run: bash tests/consumer.sh
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
@@ -24,7 +44,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           # Do not use setup-node yarn cache; it calls `yarn cache dir` with global Yarn 1
           # and fails when packageManager enforces Yarn 4 via Corepack.
 

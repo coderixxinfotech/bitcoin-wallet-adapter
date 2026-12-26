@@ -38,8 +38,6 @@ const usePhantomSign = () => {
                 // autoFinalized: false,
             };
             const phantom = (_b = (_a = window.window) === null || _a === void 0 ? void 0 : _a.phantom) === null || _b === void 0 ? void 0 : _b.bitcoin;
-            console.log({ phantom });
-            console.log({ psbt, options });
             // @ts-ignore
             const signedPsbt = yield phantom.signPSBT((0, utils_1.BytesFromHex)(psbt), options);
             setResult((0, __1.bytesToBase64)(signedPsbt));

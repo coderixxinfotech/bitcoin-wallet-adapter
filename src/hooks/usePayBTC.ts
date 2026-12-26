@@ -1,298 +1,143 @@
 import { useCallback, useState } from "react";
-import { useSelector } from "react-redux";
-import { BitcoinNetworkType, sendBtcTransaction } from "sats-connect";
+import { useStore } from "react-redux";
+import { sendBtcTransaction } from "sats-connect";
 import { useWallets } from "@wallet-standard/react";
-import type { WalletWithFeatures } from "@wallet-standard/base";
-import { RootState } from "../stores";
 import Wallet from "sats-connect-v2";
-import { throwBWAError, wrapAndThrowError, BWAErrorCode, BWAErrorSeverity } from "../utils/errorHandler";
+import type { RootState } from "../stores";
+import { BWAError, BWAErrorCode as Code, bwaErrorManager } from "../utils/errorHandler";
+import { getOkxProvider, matchesProviderNetwork, Network, toSatsConnectNetwork, validAddress } from "../utils/network";
 
-type CustomWindow = Window & {
-  LeatherProvider?: any;
-  unisat?: any;
-  BitcoinProvider?: any;
-  btc?: any;
-  phantom?: any;
-  okxwallet?: any;
-};
-
-declare const window: CustomWindow;
-
-const SatsConnectNamespace = "sats-connect:";
-
-type PaymentOptions = {
-  network: "testnet" | "mainnet";
+export type PaymentOptions = {
+  network?: Network;
   address: string;
+  /** Whole satoshis. */
   amount: number;
   fractal?: boolean;
 };
 
+declare const window: Window & {
+  LeatherProvider?: any;
+  unisat?: any;
+};
+
+// React state alone cannot lock two clicks in one tick or two mounted buttons.
+const pending = new WeakSet<object>();
+const uncertain = "Payment outcome unknown. Check wallet history before retrying.";
+
+function paymentError(reason: unknown): BWAError {
+  if (reason instanceof BWAError) return reason;
+  const code = (reason as { code?: number })?.code;
+  if (code === 4001) {
+    return new BWAError(Code.USER_REJECTED, "Payment declined.");
+  }
+  return new BWAError(Code.PAYMENT_FAILED, uncertain);
+}
+
 export const usePayBTC = () => {
-  const { wallets: testWallets } = useWallets();
+  const { wallets } = useWallets();
+  const store = useStore<RootState>();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<BWAError | null>(null);
 
-  const walletDetails = useSelector(
-    (state: RootState) => state.general.walletDetails
-  );
-
-  const SetResult = (response: any) => {
-    setResult(response);
-  };
-
-  // Remove handleError - we'll use throwBWAError directly
-
-  const payBTC = useCallback(
-    async (options: PaymentOptions) => {
-      setLoading(true);
-      setResult(null);
-      setError(null);
-
-      if (!walletDetails?.connected) {
-        throwBWAError(
-          BWAErrorCode.WALLET_NOT_CONNECTED,
-          "No wallet is currently connected. Please connect a wallet to make BTC payments.",
-          {
-            severity: BWAErrorSeverity.HIGH,
-            context: {
-              operation: 'btc_payment',
-              additionalData: { address: options.address, amount: options.amount }
+  const payBTC = useCallback(async (options: PaymentOptions): Promise<string> => {
+    if (pending.has(store)) {
+      const busy = bwaErrorManager.createAndEmitError(Code.PAYMENT_FAILED, "A payment is already pending.");
+      if (!loading) setError(busy);
+      throw busy;
+    }
+    pending.add(store);
+    setLoading(true);
+    setResult(null);
+    setError(null);
+    try {
+      const { walletDetails: account, network } = store.getState().general;
+      if (!account?.connected) throw new BWAError(Code.WALLET_NOT_CONNECTED, "Connect a wallet first.");
+      const { address, amount, fractal } = options;
+      if ((options.network !== undefined && options.network !== network) ||
+          (fractal && (network !== "mainnet" || account.wallet !== "Okx")) ||
+          !validAddress(account.cardinal, network)) {
+        throw new BWAError(Code.NETWORK_MISMATCH, "Reconnect on the selected network.");
+      }
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 2100000000000000 ||
+          !validAddress(address, network)) {
+        throw new BWAError(Code.VALIDATION_ERROR, "Check the recipient network and whole satoshi amount.");
+      }
+      let txid: unknown;
+      switch (account.wallet) {
+        case "Leather": {
+          const provider = window.LeatherProvider;
+          if (!provider) throw new BWAError(Code.WALLET_NOT_FOUND, "Leather is unavailable.");
+          const response = await provider.request("sendTransfer", {
+            recipients: [{ address, amount: String(amount) }], network,
+          });
+          if (response?.error) throw response.error;
+          txid = response?.result?.txid;
+          break;
+        }
+        case "Xverse": {
+          const response = await Wallet.request("sendTransfer", { recipients: [{ address, amount }] });
+          if (response.status === "error") {
+            if (response.error.code === -32000) throw new BWAError(Code.USER_REJECTED, "Payment declined.");
+            throw response.error;
+          }
+          txid = response.result?.txid;
+          break;
+        }
+        case "Unisat":
+        case "Okx": {
+          const provider = account.wallet === "Unisat" ? window.unisat : getOkxProvider(window, network, { fractal });
+          if (!provider?.sendBitcoin) throw new BWAError(Code.WALLET_NOT_FOUND, "Payment provider unavailable.");
+          if (provider.getNetwork) {
+            const active = await provider.getNetwork();
+            const current = store.getState().general;
+            if (!matchesProviderNetwork(active, network) ||
+                current.network !== network || current.walletDetails !== account) {
+              throw new BWAError(Code.NETWORK_MISMATCH, "Wallet or network changed. Reconnect first.");
             }
           }
-        );
-      }
-
-      if (process.env.NODE_ENV !== 'production') {
-        // console.log({ options });
-      }
-
-      try {
-        let txid: string;
-
-        switch (walletDetails.wallet) {
-          case "Leather":
-            if (!window.LeatherProvider) {
-              throwBWAError(
-                BWAErrorCode.WALLET_NOT_FOUND,
-                "Leather wallet is not available for BTC payments",
-                {
-                  severity: BWAErrorSeverity.HIGH,
-                  context: {
-                    operation: 'btc_payment',
-                    walletType: 'Leather'
-                  }
-                }
-              );
-            }
-
-            try {
-              const resp = await window.LeatherProvider.request("sendTransfer", {
-                recipients: [
-                  {
-                    address: options.address,
-                    amount: options.amount.toString(), // Leather expects string
-                  },
-                ],
-                network: options.network,
-              });
-              
-              if (!resp?.result?.txid) {
-                throwBWAError(
-                  BWAErrorCode.PAYMENT_FAILED,
-                  "Invalid response from Leather wallet - no transaction ID returned",
-                  {
-                    severity: BWAErrorSeverity.HIGH,
-                    context: {
-                      operation: 'btc_payment',
-                      walletType: 'Leather',
-                      additionalData: { response: resp }
-                    }
-                  }
-                );
-              }
-              
-              txid = resp.result.txid;
-              setResult(txid);
-            } catch (leatherError: any) {
-              // Handle Leather-specific errors
-              if (leatherError?.error?.code) {
-                throwBWAError(
-                  BWAErrorCode.PAYMENT_FAILED,
-                  `Leather wallet error: ${leatherError.error.message || 'Unknown error'}`,
-                  {
-                    severity: BWAErrorSeverity.HIGH,
-                    context: {
-                      operation: 'btc_payment',
-                      walletType: 'Leather',
-                      additionalData: { 
-                        leatherErrorCode: leatherError.error.code,
-                        leatherErrorMessage: leatherError.error.message 
-                      }
-                    }
-                  }
-                );
-              } else {
-                // Re-throw if it's already a BWA error
-                throw leatherError;
-              }
-            }
-            break;
-
-          case "Xverse":
-            const response: any = await Wallet.request("sendTransfer", {
-              recipients: [
-                {
-                  address: options.address,
-                  amount: Number(options.amount),
-                },
-              ],
-            });
-            if (process.env.NODE_ENV !== 'production') {
-              console.log({ response });
-            }
-            txid = response.result.txid;
-
-            setResult(txid);
-            break;
-          case "MagicEden":
-            const wallet =
-              walletDetails.wallet === "MagicEden"
-                ? testWallets.find((a: any) => a.name === "Magic Eden")
-                : undefined;
-
-            const sendBtcOptions = {
-              ...(walletDetails.wallet === "MagicEden" && {
-                getProvider: async () =>
-                  (wallet as unknown as WalletWithFeatures<any>).features[
-                    SatsConnectNamespace
-                  ]?.provider,
-              }),
+          txid = await provider.sendBitcoin(address, amount);
+          break;
+        }
+        case "MagicEden": {
+          const provider = (wallets.find(w => w.name === "Magic Eden")?.features["sats-connect:"] as any)?.provider;
+          if (!provider) throw new BWAError(Code.WALLET_NOT_FOUND, "Magic Eden is unavailable.");
+          txid = await new Promise<unknown>((resolve, reject) => {
+            sendBtcTransaction({
+              getProvider: async () => provider,
               payload: {
-                network: {
-                  type:
-                    options.network === "mainnet"
-                      ? BitcoinNetworkType.Mainnet
-                      : BitcoinNetworkType.Testnet,
-                },
-                recipients: [
-                  {
-                    address: options.address,
-                    amountSats: BigInt(options.amount),
-                  },
-                ],
-                senderAddress: walletDetails.cardinal,
+                network: { type: toSatsConnectNetwork(network) },
+                senderAddress: account.cardinal,
+                recipients: [{ address, amountSats: BigInt(amount) }],
               },
-              onFinish: (response: any) => {
-                console.log({ response });
-
-                setLoading(false);
-                if (typeof response === "string") {
-                  txid = response;
-                  setLoading(false);
-                  setResult(response);
-                } else if (response && typeof response.txid === "string") {
-                  txid = response.txid;
-                  setResult(response.txid);
-                  setLoading(false);
-                } else {
-                  throwBWAError(
-                    BWAErrorCode.PAYMENT_FAILED,
-                    "Invalid payment response format from MagicEden wallet",
-                    {
-                      severity: BWAErrorSeverity.HIGH,
-                      context: {
-                        operation: 'btc_payment',
-                        walletType: 'MagicEden',
-                        additionalData: { response }
-                      }
-                    }
-                  );
-                }
-              },
-              onCancel: () => {
-                if (process.env.NODE_ENV !== 'production') {
-                  console.log("Cancelled");
-                }
-              },
-            };
-
-            (await sendBtcTransaction(sendBtcOptions)) as unknown as string;
-
-            break;
-
-          case "Unisat":
-            txid = await window.unisat.sendBitcoin(
-              options.address,
-              options.amount
-            );
-
-            setResult(txid);
-            break;
-
-          case "Okx":
-            const Okx = options.fractal
-              ? window.okxwallet.fractalBitcoin
-              : options.network === "testnet"
-              ? window.okxwallet.bitcoinTestnet
-              : window.okxwallet.bitcoin;
-
-            txid = await Okx.sendBitcoin(options.address, options.amount);
-
-            setResult(txid);
-            break;
-
-          case "Phantom":
-            throwBWAError(
-              BWAErrorCode.UNSUPPORTED_OPERATION,
-              "Phantom wallet does not support BTC payments yet.",
-              {
-                severity: BWAErrorSeverity.HIGH,
-                context: {
-                  operation: 'btc_payment',
-                  walletType: 'Phantom'
-                }
-              }
-            );
-
-          default:
-            throwBWAError(
-              BWAErrorCode.UNSUPPORTED_WALLET,
-              `${walletDetails.wallet} wallet is not supported for BTC payments.`,
-              {
-                severity: BWAErrorSeverity.HIGH,
-                context: {
-                  operation: 'btc_payment',
-                  walletType: walletDetails.wallet
-                }
-              }
-            );
+              onFinish: (value: any) => resolve(value?.txid ?? value),
+              // This SDK also uses onCancel for transport errors.
+              onCancel: () => reject(new BWAError(Code.USER_CANCELLED, "Payment interrupted. Check wallet history before retrying.")),
+            }).catch(reject);
+          });
+          break;
         }
-      } catch (err) {
-        setLoading(false);
-        if (err instanceof Error && err.name === 'BWAError') {
-          // BWA errors are already handled by the error manager, just re-throw
-          throw err;
-        } else {
-          // Wrap unexpected errors with professional context
-          const errorToWrap = err instanceof Error ? err : new Error(String(err));
-          wrapAndThrowError(
-            errorToWrap,
-            BWAErrorCode.PAYMENT_FAILED,
-            `BTC payment failed with ${walletDetails.wallet} wallet`,
-            {
-              operation: 'btc_payment',
-              walletType: walletDetails.wallet,
-              network: options.network
-            }
-          );
-        }
-      } finally {
-        setLoading(false);
+        case "Phantom":
+          throw new BWAError(Code.UNSUPPORTED_OPERATION, "Phantom BTC payments are unsupported.");
+        default:
+          throw new BWAError(Code.UNSUPPORTED_WALLET, "Unsupported wallet.");
       }
-    },
-    [walletDetails, testWallets]
-  );
+      if (typeof txid !== "string" || !/^[a-f0-9]{64}$/i.test(txid)) {
+        throw new BWAError(Code.PAYMENT_FAILED, uncertain);
+      }
+      setError(null);
+      setResult(txid);
+      return txid;
+    } catch (reason) {
+      const failure = paymentError(reason);
+      setError(failure);
+      bwaErrorManager.emitError(failure);
+      throw failure;
+    } finally {
+      pending.delete(store);
+      setLoading(false);
+    }
+  }, [store, wallets, loading]);
 
   return { payBTC, loading, result, error };
 };

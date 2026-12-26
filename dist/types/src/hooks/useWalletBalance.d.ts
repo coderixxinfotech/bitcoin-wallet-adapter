@@ -15,8 +15,6 @@ export interface UseWalletBalanceReturn {
     formatBalance: (amount: number, decimals?: number) => string;
     convertToUSD: (btcAmount: number) => number | null;
 }
-/**
- * Headless hook for wallet balance management
- * Provides balance fetching and formatting utilities without UI
- */
-export declare const useWalletBalance: () => UseWalletBalanceReturn;
+export declare const useWalletBalance: ({ allowExplorer }?: {
+    allowExplorer?: boolean | undefined;
+}) => UseWalletBalanceReturn;

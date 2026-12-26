@@ -1,7 +1,7 @@
 // What happens in this file:
 // - Headless hook to discover wallets, connect/disconnect, and expose wallet details via Redux
 // - Reads network from Redux (hooks internally rely on Redux, no props)
-// - Persists connection in localStorage using key 'wallet-detail' and 'lastWallet'
+// - Persists connection in localStorage after verification
 // - Provides per-wallet connect methods (Leather, Unisat, Xverse, Phantom, OKX, Magic Eden placeholder)
 import { useState, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -14,14 +14,16 @@ import {
   BWAErrorSeverity 
 } from "../utils/errorHandler";
 import { useMessageSign } from "./useMessageSign";
-import { Verifier } from "bip322-js";
-import { validateAddressesMatchNetwork } from "../utils/network";
+import { clearSession, readSession, saveSession, sessionMessage, validSession } from "../utils/session";
+import useDisconnect from "./useDisconnect";
+import { getOkxProvider } from "../utils/network";
 import {
   BitcoinNetworkType,
   getAddress,
 } from "sats-connect";
 
 import { 
+  setSignature,
   setLastWallet,
   setWalletDetails,
 } from "../stores/reducers/generalReducer";
@@ -86,11 +88,7 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
   const { signMessage, result: signatureResult, error: signingError } = useMessageSign();
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
 
-  const getMessage = useCallback((address: string) => {
-    const issuedAt = new Date().toISOString();
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'unknown-origin';
-    return `Sign in to confirm wallet ownership for this session.\n\nAddress:\n${address}\nNetwork: ${reduxNetwork}\nOrigin: ${origin}\n\nThis does not grant spending permissions.\nIssued At: ${issuedAt}`;
-  }, [reduxNetwork]);
+  const getMessage = useCallback((address: string) => sessionMessage(address, reduxNetwork), [reduxNetwork]);
 
   // Derived State
   const isConnected = !!(walletDetails?.cardinal || walletDetails?.ordinal);
@@ -142,7 +140,7 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
     }
 
     // Check OKX Wallet
-    if (window.okxwallet?.bitcoin) {
+    if (getOkxProvider(window, reduxNetwork)) {
       wallets.push({
         label: "OKX Wallet",
         logo: "/okx.png",
@@ -166,7 +164,7 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
     }
 
     return wallets;
-  }, [meWallets]);
+  }, [meWallets, reduxNetwork]);
 
   /**
    * Connect to a specific wallet
@@ -177,10 +175,8 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
 
     try {
       // Clear any previous persisted session before a new connection attempt
-      localStorage.removeItem("wallet-detail");
-      localStorage.removeItem("lastWallet");
-      localStorage.removeItem("wallet-signature");
-      localStorage.removeItem("wallet-message");
+      clearSession();
+      dispatch(setSignature(""));
       // Also clear temp state
       setTempWD(null);
       setPendingMessage(null);
@@ -233,31 +229,15 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
     } finally {
       setIsLoading(false);
     }
-  }, [dispatch]);
+  }, [dispatch, reduxNetwork, signMessage, meWallets]);
 
-  /**
-   * Disconnect current wallet
-   */
+  const reset = useDisconnect();
   const disconnect = useCallback(() => {
-    // Clear localStorage
-    localStorage.removeItem("lastWallet");
-    localStorage.removeItem("wallet-details");
-    localStorage.removeItem("wallet-detail");
-    
-    // Clear wallet-related items from localStorage
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith("wallet")) {
-        localStorage.removeItem(key);
-      }
-    }
-
-    // Clear Redux state
-    dispatch(setLastWallet(""));
-    dispatch(setWalletDetails(null));
-    
+    reset();
+    setPendingMessage(null);
+    setTempWD(null);
     setError(null);
-  }, [dispatch]);
+  }, [reset]);
 
   /**
    * Refresh wallet balance
@@ -475,7 +455,8 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
   };
 
   const connectOKX = async () => {
-    if (!window.okxwallet?.bitcoin) {
+    const provider = getOkxProvider(window, reduxNetwork);
+    if (!provider) {
       throwBWAError(
         BWAErrorCode.WALLET_NOT_FOUND,
         "OKX wallet is not available or not installed",
@@ -489,7 +470,7 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
       );
     }
 
-    const response = await window.okxwallet.bitcoin.requestAccounts();
+    const response = await provider.requestAccounts();
     if (!response || response.length === 0) {
       throwBWAError(
         BWAErrorCode.WALLET_NOT_FOUND,
@@ -575,77 +556,44 @@ export const useWalletConnect = (): UseWalletConnectReturn => {
     );
   };
 
-  // Initialize available wallets on mount
   useEffect(() => {
     setAvailableWallets(checkAvailableWallets());
-  }, []);
+  }, [reduxNetwork]);
 
-  // Persist only after successful signature
   useEffect(() => {
-    if (tempWD && signatureResult) {
-      if (pendingMessage) localStorage.setItem("wallet-message", pendingMessage);
-      localStorage.setItem("wallet-signature", signatureResult);
-      localStorage.setItem("wallet-detail", JSON.stringify(tempWD));
-      const lw = (tempWD.wallet || "").toLowerCase();
-      localStorage.setItem("lastWallet", lw);
+    if (!tempWD || !signatureResult || !pendingMessage) return;
+    const session = { details: tempWD, message: pendingMessage, signature: signatureResult };
+    if (validSession(session, reduxNetwork)) {
+      saveSession(session);
       dispatch(setWalletDetails(tempWD));
-      dispatch(setLastWallet(lw));
-      setTempWD(null);
-      setPendingMessage(null);
+      dispatch(setLastWallet(tempWD.wallet.toLowerCase()));
+    } else {
+      dispatch(setSignature(""));
+      setError(new Error("Wallet session changed. Reconnect on the selected network."));
     }
-  }, [tempWD, signatureResult, pendingMessage, dispatch]);
+    setTempWD(null);
+    setPendingMessage(null);
+  }, [tempWD, signatureResult, pendingMessage, reduxNetwork, dispatch]);
 
-  // Clear pending state on signing error
   useEffect(() => {
     if (signingError) {
       setTempWD(null);
+      setPendingMessage(null);
+      setError(signingError);
     }
   }, [signingError]);
 
-  // Auto-reconnect on page load if there was a previous connection
   useEffect(() => {
-    const savedWallet = localStorage.getItem("lastWallet");
-    const savedWalletDetails = localStorage.getItem("wallet-detail");
-    const savedSignature = localStorage.getItem("wallet-signature");
-    const savedMessage = localStorage.getItem("wallet-message");
-    
-    if (savedWallet && savedWalletDetails && savedSignature && savedMessage && !isConnected) {
-      try {
-        const walletDetail: WalletDetails = JSON.parse(savedWalletDetails);
-        const addressForVerification = walletDetail?.ordinal || walletDetail?.cardinal || "";
-        const networkOk = validateAddressesMatchNetwork([addressForVerification], reduxNetwork);
-        // TTL: 24 hours
-        let freshEnough = true;
-        try {
-          const m = /Issued At:\s*(.*)$/m.exec(savedMessage || "");
-          if (m && m[1]) {
-            const issued = Date.parse(m[1].trim());
-            if (!Number.isNaN(issued)) {
-              const ageMs = Date.now() - issued;
-              const maxAgeMs = 24 * 60 * 60 * 1000; // 24h
-              freshEnough = ageMs <= maxAgeMs;
-            }
-          }
-        } catch {}
-
-        const signatureOk = addressForVerification ? Verifier.verifySignature(addressForVerification, savedMessage, savedSignature) : false;
-        if (networkOk && signatureOk && freshEnough) {
-          dispatch(setWalletDetails(walletDetail));
-          dispatch(setLastWallet(savedWallet));
-        } else {
-          localStorage.removeItem("lastWallet");
-          localStorage.removeItem("wallet-detail");
-          localStorage.removeItem("wallet-signature");
-          localStorage.removeItem("wallet-message");
-        }
-      } catch (err) {
-        console.error("Failed to restore wallet connection:", err);
-        localStorage.removeItem("lastWallet");
-        localStorage.removeItem("wallet-detail");
-        localStorage.removeItem("wallet-signature");
-        localStorage.removeItem("wallet-message");
-      }
+    if (isConnected) return;
+    const session = readSession();
+    if (!session) return;
+    if (!validSession(session, reduxNetwork)) {
+      clearSession();
+      return;
     }
+    saveSession(session);
+    dispatch(setWalletDetails(session.details));
+    dispatch(setLastWallet(session.details.wallet.toLowerCase()));
   }, [isConnected, dispatch, reduxNetwork]);
 
   return {

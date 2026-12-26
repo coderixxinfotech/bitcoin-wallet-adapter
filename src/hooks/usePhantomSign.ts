@@ -45,8 +45,6 @@ export const usePhantomSign = (): CommonSignResponse => {
       };
 
       const phantom = (window as any).window?.phantom?.bitcoin;
-      console.log({ phantom });
-      console.log({ psbt, options });
       // @ts-ignore
       const signedPsbt = await phantom.signPSBT(BytesFromHex(psbt), options);
 

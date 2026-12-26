@@ -10,6 +10,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.useSignTx = void 0;
+const useNetwork_1 = require("./useNetwork");
 const react_1 = require("react");
 const index_1 = require("./index");
 const index_2 = require("./index");
@@ -19,6 +20,7 @@ const useOkxSign_1 = require("./useOkxSign");
 const usePhantomSign_1 = require("./usePhantomSign");
 const errorHandler_1 = require("../utils/errorHandler");
 const useSignTx = () => {
+    const { network } = (0, useNetwork_1.useNetwork)({ persist: false });
     const walletDetails = (0, index_2.useWalletAddress)();
     const [loading, setLoading] = (0, react_1.useState)(false);
     const [result, setResult] = (0, react_1.useState)(null);
@@ -42,12 +44,15 @@ const useSignTx = () => {
                     }
                 });
             }
+            if (props.network.toLowerCase() !== network) {
+                (0, errorHandler_1.throwBWAError)(errorHandler_1.BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
+            }
             const options = {
                 psbt: walletDetails.wallet === "Xverse" ||
                     walletDetails.wallet === "MagicEden"
                     ? props.psbt
                     : (0, utils_1.base64ToHex)(props.psbt),
-                network: props.network.toLowerCase(),
+                network,
                 action: props.action,
                 inputs: props.inputs,
             };
@@ -82,7 +87,7 @@ const useSignTx = () => {
             setLoading(false);
         }
     }), [
-        walletDetails,
+        walletDetails, network,
         leatherSign,
         xverseSign,
         unisatSign,

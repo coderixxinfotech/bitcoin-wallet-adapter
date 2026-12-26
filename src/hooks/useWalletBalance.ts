@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
-import { useSelector } from "react-redux";
-import { RootState } from "../stores";
-import { throwBWAError, BWAErrorCode, BWAErrorSeverity } from "../utils/errorHandler";
+import { useRef, useState, useEffect, useCallback } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchBitcoinPrice } from "../stores/reducers/bitcoinPriceReducer";
+import { AppDispatch, RootState } from "../stores";
+import { matchesProviderNetwork, Network, validAddress } from "../utils/network";
+import { BWAError, BWAErrorCode } from "../utils/errorHandler";
 
 export interface WalletBalance {
   btc: number | null;
@@ -30,399 +32,128 @@ export interface UseWalletBalanceReturn {
 interface CustomWindow extends Window {
   unisat?: any;
   LeatherProvider?: any;
-  phantom?: any;
-  okxwallet?: any;
 }
 
 declare const window: CustomWindow;
 
-/**
- * Headless hook for wallet balance management
- * Provides balance fetching and formatting utilities without UI
- */
-export const useWalletBalance = (): UseWalletBalanceReturn => {
-  const walletDetails = useSelector((state: RootState) => state.general.walletDetails);
-  const bitcoinPriceState = useSelector((state: RootState) => state.bitcoinPrice);
-  const btcPrice = bitcoinPriceState.data?.averagePrice || null;
-  
-  const [balance, setBalance] = useState<WalletBalance>({
-    btc: null,
-    usd: null,
-    confirmed: null,
-    unconfirmed: null,
-    total: null,
-  });
+const unavailable: WalletBalance = {
+  btc: null, usd: null, confirmed: null, unconfirmed: null, total: null,
+};
+
+function satoshis(value: unknown, signed = false): number {
+  const n = typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || (!signed && n < 0)) {
+    throw new Error("Invalid balance response");
+  }
+  return n;
+}
+
+function fromSats(total: number, confirmed?: number, unconfirmed?: number): WalletBalance {
+  const btc = satoshis(total) / 1e8;
+  return {
+    btc, total: btc, usd: null,
+    confirmed: confirmed === undefined ? null : satoshis(confirmed) / 1e8,
+    unconfirmed: unconfirmed === undefined ? null : satoshis(unconfirmed, true) / 1e8,
+  };
+}
+
+async function readBalance(wallet: string, address: string, network: Network,
+                           allowExplorer: boolean, signal: AbortSignal): Promise<WalletBalance> {
+  if (!validAddress(address, network)) {
+    throw new BWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the connected address and network.");
+  }
+  if (wallet.toLowerCase() === "unisat") {
+    const provider = window.unisat;
+    if (provider?.getNetwork) {
+      const active = await provider.getNetwork();
+      if (!matchesProviderNetwork(active, network)) {
+        throw new BWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the UniSat network.");
+      }
+    }
+    const value = await provider.getBalance();
+    return fromSats(value.total, value.confirmed, value.unconfirmed);
+  }
+  if (wallet.toLowerCase() === "leather" && window.LeatherProvider) {
+    try {
+      const { result } = await window.LeatherProvider.request("getBalance");
+      const item = result?.find((entry: any) => entry.symbol === "BTC" || entry.currency === "BTC");
+      if (item) return fromSats(satoshis(item.total ?? item.amount ?? item.balance));
+    } catch {
+      // Some Leather versions do not expose BTC balances.
+    }
+  }
+  if (!allowExplorer) throw new BWAError(BWAErrorCode.UNSUPPORTED_OPERATION, "Explorer lookups disabled.");
+  const chain = network === "testnet" ? "test3" : "main";
+  const response = await fetch(`https://api.blockcypher.com/v1/btc/${chain}/addrs/${address}/balance`, { signal });
+  if (!response.ok) throw new Error("Explorer unavailable");
+  const data = await response.json();
+  const confirmed = satoshis(data.balance);
+  const unconfirmed = satoshis(data.unconfirmed_balance, true);
+  return fromSats(confirmed + unconfirmed, confirmed, unconfirmed);
+}
+
+export const useWalletBalance = ({ allowExplorer = true } = {}): UseWalletBalanceReturn => {
+  const account = useSelector((state: RootState) => state.general.walletDetails);
+  const network = useSelector((state: RootState) => state.general.network);
+  const btcPrice = useSelector((state: RootState) => state.bitcoinPrice.data?.averagePrice ?? null);
+  const [snapshot, setSnapshot] = useState<{
+    account: typeof account; network: Network; data: WalletBalance;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const active = useRef<AbortController | null>(null);
 
-  /**
-   * Fetch balance from the connected wallet
-   */
   const fetchBalance = useCallback(async () => {
-    if (!walletDetails?.cardinal || !walletDetails?.wallet) {
+    active.current?.abort();
+    active.current = null;
+    setError(null);
+    setSnapshot(null);
+    if (!account?.connected || !account.cardinal) {
+      setIsLoading(false);
       return;
     }
-
+    const request = new AbortController();
+    active.current = request;
     setIsLoading(true);
-    setError(null);
-
+    const timer = setTimeout(() => request.abort(), 15000);
     try {
-      let walletBalance: Partial<WalletBalance> = {};
-
-      switch (walletDetails.wallet.toLowerCase()) {
-        case "unisat":
-          walletBalance = await fetchUnisatBalance();
-          break;
-        case "leather":
-          walletBalance = await fetchLeatherBalance();
-          break;
-        case "phantom":
-          walletBalance = await fetchPhantomBalance();
-          break;
-        case "okx":
-          walletBalance = await fetchOKXBalance();
-          break;
-        default:
-          // For other wallets, use a generic API or blockchain explorer
-          walletBalance = await fetchGenericBalance();
-          break;
+      const data = await Promise.race([
+        readBalance(account.wallet, account.cardinal, network, allowExplorer, request.signal),
+        new Promise<never>((_, reject) => request.signal.addEventListener("abort",
+          () => reject(new Error("Lookup interrupted")), { once: true })),
+      ]);
+      if (active.current === request) setSnapshot({ account, network, data });
+    } catch (reason) {
+      if (active.current === request) {
+        setError(reason instanceof BWAError ? reason :
+          new BWAError(BWAErrorCode.NETWORK_ERROR, "Balance unavailable. Try again."));
       }
-
-      // Calculate USD value if BTC amount and price are available
-      if (walletBalance.btc && btcPrice) {
-        walletBalance.usd = walletBalance.btc * btcPrice;
-      }
-
-      setBalance(prevBalance => ({
-        ...prevBalance,
-        ...walletBalance,
-      }));
-
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch balance');
-      setError(error);
-      console.error("Balance fetch error:", error);
     } finally {
-      setIsLoading(false);
-    }
-  }, [walletDetails?.cardinal, walletDetails?.wallet, btcPrice]);
-
-  /**
-   * Refresh BTC price from external API
-   * Note: This now uses the centralized bitcoin price Redux state
-   */
-  const refreshPrice = useCallback(async () => {
-    try {
-      // price is centralized; no-op
-      if (process.env.NODE_ENV !== 'production') {
-        // dev hint only
-        // console.log("Bitcoin price is now managed by the centralized Redux state");
+      clearTimeout(timer);
+      if (active.current === request) {
+        active.current = null;
+        setIsLoading(false);
       }
-    } catch (err) {
-      console.error("Failed to refresh BTC price:", err);
     }
-  }, []);
+  }, [account, network, allowExplorer]);
 
-  /**
-   * Format balance amount for display
-   */
-  const formatBalance = useCallback((amount: number, decimals: number = 8): string => {
-    if (amount === 0) return "0";
-    
-    // For very small amounts, show more decimals
-    if (amount < 0.001) {
-      return amount.toFixed(decimals);
-    }
-    
-    // For larger amounts, show fewer decimals
-    if (amount >= 1) {
-      return amount.toFixed(4);
-    }
-    
-    return amount.toFixed(6);
-  }, []);
-
-  /**
-   * Convert BTC amount to USD
-   */
-  const convertToUSD = useCallback((btcAmount: number): number | null => {
-    if (!btcPrice || btcAmount === 0) return null;
-    return btcAmount * btcPrice;
-  }, [btcPrice]);
-
-  // Wallet-specific balance fetching methods
-  const fetchUnisatBalance = async (): Promise<Partial<WalletBalance>> => {
-    if (!window.unisat) {
-      throwBWAError(
-        BWAErrorCode.WALLET_NOT_FOUND,
-        "Unisat wallet is not available for balance fetch",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { walletType: 'Unisat' }
-          }
-        }
-      );
-    }
-
-    const balance = await window.unisat.getBalance();
-    
-    return {
-      btc: balance.total / 100000000, // Convert satoshis to BTC
-      confirmed: balance.confirmed / 100000000,
-      unconfirmed: balance.unconfirmed / 100000000,
-      total: balance.total / 100000000,
+  useEffect(() => {
+    void fetchBalance();
+    return () => {
+      active.current?.abort();
+      active.current = null;
     };
-  };
+  }, [fetchBalance]);
 
-  const fetchLeatherBalance = async (): Promise<Partial<WalletBalance>> => {
-    if (!window.LeatherProvider) {
-      throwBWAError(
-        BWAErrorCode.WALLET_NOT_FOUND,
-        "Leather wallet is not available for balance fetch",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { walletType: 'Leather' }
-          }
-        }
-      );
-    }
-
-    try {
-      // Try the getBalance method first, but fall back to address-based lookup if it fails
-      try {
-        const response = await window.LeatherProvider.request("getBalance");
-        if (response?.result) {
-          const btcBalance = response.result.find((balance: any) => 
-            balance.symbol === "BTC" || balance.currency === "BTC"
-          );
-
-          if (btcBalance) {
-            const btcAmount = parseFloat(btcBalance.total || btcBalance.amount || btcBalance.balance) / 100000000;
-            
-            return {
-              btc: btcAmount,
-              total: btcAmount,
-              confirmed: btcAmount, // Leather doesn't separate confirmed/unconfirmed
-              unconfirmed: 0,
-            };
-          }
-        }
-      } catch (balanceError) {
-        if (process.env.NODE_ENV !== 'production') {
-          console.warn("Leather getBalance method failed, trying fallback:", balanceError);
-        }
-      }
-
-      // Fallback: Use generic balance fetching with the wallet address
-      if (walletDetails?.cardinal) {
-        if (process.env.NODE_ENV !== 'production') {
-          console.log("Using fallback balance fetch for Leather wallet");
-        }
-        return await fetchGenericBalance();
-      }
-
-      // If all else fails, return zero balance instead of throwing an error
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn("Could not fetch Leather wallet balance, returning zero");
-      }
-      return {
-        btc: 0,
-        total: 0,
-        confirmed: 0,
-        unconfirmed: 0,
-      };
-
-    } catch (err) {
-      console.error("Leather balance fetch error:", err);
-      // Return zero balance instead of throwing to prevent UI breaking
-      return {
-        btc: 0,
-        total: 0,
-        confirmed: 0,
-        unconfirmed: 0,
-      };
-    }
-  };
-
-  const fetchPhantomBalance = async (): Promise<Partial<WalletBalance>> => {
-    if (!window.phantom?.bitcoin) {
-      throwBWAError(
-        BWAErrorCode.WALLET_NOT_FOUND,
-        "Phantom wallet is not available for balance fetch",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { walletType: 'Phantom' }
-          }
-        }
-      );
-    }
-
-    try {
-      // Phantom may not have a direct balance API, so we might need to use a blockchain explorer
-      return await fetchGenericBalance();
-    } catch (err) {
-      throwBWAError(
-        BWAErrorCode.NETWORK_ERROR,
-        "Failed to fetch Phantom wallet balance",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { 
-              walletType: 'Phantom',
-              originalError: String(err)
-            }
-          }
-        }
-      );
-    }
-  };
-
-  const fetchOKXBalance = async (): Promise<Partial<WalletBalance>> => {
-    if (!window.okxwallet?.bitcoin) {
-      throwBWAError(
-        BWAErrorCode.WALLET_NOT_FOUND,
-        "OKX wallet is not available for balance fetch",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { walletType: 'OKX' }
-          }
-        }
-      );
-    }
-
-    try {
-      // OKX may not have a direct balance API, so we might need to use a blockchain explorer
-      return await fetchGenericBalance();
-    } catch (err) {
-      throwBWAError(
-        BWAErrorCode.NETWORK_ERROR,
-        "Failed to fetch OKX wallet balance",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { 
-              walletType: 'OKX',
-              originalError: String(err)
-            }
-          }
-        }
-      );
-    }
-  };
-
-  const fetchGenericBalance = async (): Promise<Partial<WalletBalance>> => {
-    if (!walletDetails?.cardinal) {
-      throwBWAError(
-        BWAErrorCode.VALIDATION_ERROR,
-        "No wallet address available for balance fetch",
-        {
-          severity: BWAErrorSeverity.HIGH,
-          context: { 
-            operation: 'balance_fetch',
-            additionalData: { reason: 'no_wallet_address' }
-          }
-        }
-      );
-    }
-
-    try {
-      // Use a blockchain explorer API (e.g., BlockCypher, Mempool.space)
-      // This is a placeholder - you'd implement actual API calls here
-      
-      // Example using BlockCypher API (requires API key for production)
-      const response = await fetch(
-        `https://api.blockcypher.com/v1/btc/main/addrs/${walletDetails.cardinal}/balance`
-      );
-
-      if (!response.ok) {
-        throwBWAError(
-          BWAErrorCode.NETWORK_ERROR,
-          "Blockchain API request failed during balance fetch",
-          {
-            severity: BWAErrorSeverity.HIGH,
-            context: { 
-              operation: 'balance_fetch',
-              additionalData: { 
-                apiStatus: response.status,
-                apiUrl: 'blockcypher.com'
-              }
-            }
-          }
-        );
-      }
-
-      const data = await response.json();
-      
-      return {
-        btc: data.balance / 100000000, // Convert satoshis to BTC
-        confirmed: data.balance / 100000000,
-        unconfirmed: data.unconfirmed_balance / 100000000,
-        total: (data.balance + data.unconfirmed_balance) / 100000000,
-      };
-    } catch (err) {
-      // Fallback: return zero balance rather than failing completely
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn("Failed to fetch balance from blockchain API:", err);
-      }
-      return {
-        btc: 0,
-        confirmed: 0,
-        unconfirmed: 0,
-        total: 0,
-      };
-    }
-  };
-
-  // Auto-fetch balance when wallet connects
-  useEffect(() => {
-    if (walletDetails?.cardinal && walletDetails?.connected) {
-      fetchBalance();
-    } else {
-      // Reset balance when wallet disconnects
-      setBalance({
-        btc: null,
-        usd: null,
-        confirmed: null,
-        unconfirmed: null,
-        total: null,
-      });
-      setError(null);
-    }
-  }, [walletDetails?.cardinal, walletDetails?.connected, fetchBalance]);
-
-  // Update USD value when BTC price changes
-  useEffect(() => {
-    if (balance.btc && btcPrice) {
-      setBalance(prev => ({
-        ...prev,
-        usd: prev.btc ? prev.btc * btcPrice : null,
-      }));
-    }
-  }, [balance.btc, btcPrice]);
-
-  return {
-    // Balance State
-    balance,
-    btcPrice,
-    isLoading,
-    error,
-    
-    // Actions
-    fetchBalance,
-    refreshPrice,
-    
-    // Utilities
-    formatBalance,
-    convertToUSD,
-  };
+  const convertToUSD = useCallback((amount: number) =>
+    btcPrice === null ? null : amount * btcPrice, [btcPrice]);
+  const formatBalance = useCallback((amount: number, decimals = 8) =>
+    amount === 0 ? "0" : amount.toFixed(amount < 0.001 ? decimals : amount >= 1 ? 4 : 6), []);
+  // Price refresh is managed centrally by useBitcoinPrice.
+  const dispatch = useDispatch<AppDispatch>();
+  const refreshPrice = useCallback(async () => { await dispatch(fetchBitcoinPrice()); }, [dispatch]);
+  const current = snapshot && snapshot.account === account && snapshot.network === network
+    ? snapshot.data : unavailable;
+  const balance = { ...current, usd: current.btc === null ? null : convertToUSD(current.btc) };
+  return { balance, btcPrice, isLoading, error, fetchBalance, refreshPrice, formatBalance, convertToUSD };
 };

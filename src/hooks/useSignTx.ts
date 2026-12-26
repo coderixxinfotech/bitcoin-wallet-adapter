@@ -1,3 +1,4 @@
+import { useNetwork } from "./useNetwork";
 import { useCallback, useState, useEffect } from "react";
 import { useLeatherSign, useXverseSign, useUnisatSign } from "./index";
 import { useWalletAddress } from "./index";
@@ -13,6 +14,7 @@ import {
 } from "../utils/errorHandler";
 
 export const useSignTx = () => {
+  const { network } = useNetwork({ persist: false });
   const walletDetails = useWalletAddress();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -61,13 +63,16 @@ export const useSignTx = () => {
             }
           );
         }
+        if (props.network.toLowerCase() !== network) {
+          throwBWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
+        }
         const options = {
           psbt:
             walletDetails.wallet === "Xverse" ||
             walletDetails.wallet === "MagicEden"
               ? props.psbt
               : base64ToHex(props.psbt),
-          network: props.network.toLowerCase(),
+          network,
           action: props.action,
           inputs: props.inputs,
         };
@@ -97,7 +102,7 @@ export const useSignTx = () => {
       }
     },
     [
-      walletDetails,
+      walletDetails, network,
       leatherSign,
       xverseSign,
       unisatSign,

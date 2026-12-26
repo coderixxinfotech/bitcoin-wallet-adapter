@@ -34,9 +34,7 @@ function WalletProvider({ children, customAuthOptions }: WalletProviderProps) {
       <WalletStandardProvider>
         <ConnectionStatusProvider>
           <Provider store={bwaStore}>
-            <LeatherCompatPatches />
-            <SetNetwork customAuthOptions={customAuthOptions} />
-            {children}
+            <SetNetwork customAuthOptions={customAuthOptions}>{children}</SetNetwork>
           </Provider>
         </ConnectionStatusProvider>
       </WalletStandardProvider>
@@ -44,74 +42,12 @@ function WalletProvider({ children, customAuthOptions }: WalletProviderProps) {
   );
 }
 
-// Small, safe runtime patch to avoid postMessage-based setImmediate polyfills
-// interfering with Leather's inpage message parsing. Replaces setImmediate
-// with a setTimeout(0) fallback. No-ops if setImmediate is absent.
-const LeatherCompatPatches = () => {
-  useEffect(() => {
-    try {
-      if (typeof window === "undefined") return;
-      const w = window as any;
-      if (typeof w.setImmediate === "function") {
-        if (!w.__bwaSetImmediatePatched) {
-          const timeouts = new Map<number, number>();
-          const patchedSetImmediate = (cb: (...args: any[]) => any, ...args: any[]) => {
-            const id = Math.floor(Math.random() * 1e9);
-            const tid = window.setTimeout(() => {
-              try {
-                cb(...args);
-              } catch {
-                // swallow to avoid unhandled errors in microtask replacement
-              }
-            }, 0);
-            timeouts.set(id, tid);
-            return id;
-          };
-          const patchedClearImmediate = (id: number) => {
-            const tid = timeouts.get(id);
-            if (tid != null) {
-              clearTimeout(tid);
-              timeouts.delete(id);
-            }
-          };
-          w.setImmediate = patchedSetImmediate;
-          w.clearImmediate = patchedClearImmediate;
-          w.__bwaSetImmediatePatched = true;
-        }
-      }
-      // Note: Avoid patching window.postMessage to prevent breaking wallet detection.
-      // Intercept setImmediate polyfill messages only (avoid interfering with wallet detection)
-      const handler = (event: MessageEvent) => {
-        try {
-          if (event.source !== window) return;
-          const data = (event as MessageEvent).data;
-          if (typeof data === "string") {
-            const trimmed = data.trim();
-            if (trimmed.startsWith("setImmediate$")) {
-              event.stopImmediatePropagation?.();
-              return;
-            }
-          }
-        } catch {
-          // ignore
-        }
-      };
-      window.addEventListener("message", handler, { capture: true });
-      return () => {
-        window.removeEventListener("message", handler, { capture: true } as any);
-      };
-    } catch {
-      // ignore
-    }
-  }, []);
-  return null;
-};
-
-const SetNetwork = ({ customAuthOptions }: any) => {
+const SetNetwork = ({ customAuthOptions, children }: WalletProviderProps) => {
   const dispatch = useDispatch();
   const network = useSelector((s: RootState) => s.general.network);
   const walletDetails = useSelector((s: RootState) => s.general.walletDetails);
   const disconnect = useDisconnect();
+  const [initialized, setInitialized] = React.useState(!customAuthOptions?.network || customAuthOptions.network === network);
   const prevNetworkRef = useRef<string | null>(network ?? null);
 
   // Apply initial network from customAuthOptions (if provided)
@@ -119,7 +55,7 @@ const SetNetwork = ({ customAuthOptions }: any) => {
     if (customAuthOptions?.network) {
       dispatch(setNetwork(customAuthOptions.network));
     }
-    return () => {};
+    setInitialized(true);
   }, [customAuthOptions?.network, dispatch]);
 
   // Auto-disconnect wallet whenever Redux network changes
@@ -142,7 +78,7 @@ const SetNetwork = ({ customAuthOptions }: any) => {
     prevNetworkRef.current = network ?? null;
   }, [network, walletDetails, disconnect]);
 
-  return <></>;
+  return initialized ? <>{children}</> : null;
 };
 
 export default WalletProvider;

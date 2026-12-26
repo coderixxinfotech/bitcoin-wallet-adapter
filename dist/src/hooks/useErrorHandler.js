@@ -21,30 +21,15 @@ function useErrorHandler(options = {}) {
         return true;
     }, [filterCodes, filterSeverity]);
     const handleError = (0, react_1.useCallback)((error) => {
-        if (process.env.NODE_ENV !== 'production') {
-            console.log('🔥 useErrorHandler - handleError called with:', error);
-        }
         if (!shouldHandleError(error)) {
-            if (process.env.NODE_ENV !== 'production') {
-                console.log('🚫 useErrorHandler - Error filtered out by shouldHandleError');
-            }
             return;
-        }
-        if (process.env.NODE_ENV !== 'production') {
-            console.log('✅ useErrorHandler - Processing error');
         }
         // Add error to state
         setErrors(prevErrors => {
             const newErrors = [error, ...prevErrors];
-            if (process.env.NODE_ENV !== 'production') {
-                console.log('📋 useErrorHandler - Updated errors state:', newErrors);
-            }
             return newErrors.slice(0, maxErrors);
         });
         // Call user-provided error handler
-        if (process.env.NODE_ENV !== 'production') {
-            console.log('🎯 useErrorHandler - Calling onError callback');
-        }
         onError === null || onError === void 0 ? void 0 : onError(error);
         // Auto-clear if timeout is specified
         if (autoClearTimeout) {

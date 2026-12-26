@@ -88,41 +88,41 @@ export const useMessageSign = () => {
       setResult(null);
       setError(null);
 
-      if (!options.wallet) {
-        throwBWAError(
-          BWAErrorCode.WALLET_NOT_CONNECTED,
-          "Wallet must be connected to sign messages",
-          {
-            severity: BWAErrorSeverity.HIGH,
-            context: {
-              walletType: 'unknown',
-              operation: 'message_signing',
-              network: reduxNetwork
-            }
-          }
-        );
-        return;
-      }
-
-      // Validate address vs selected network
-      if (!validateAddressesMatchNetwork([options.address], reduxNetwork)) {
-        throwBWAError(
-          BWAErrorCode.NETWORK_MISMATCH,
-          "Selected network and address network do not match",
-          {
-            severity: BWAErrorSeverity.MEDIUM,
-            context: {
-              walletType: options.wallet,
-              operation: 'message_signing',
-              network: reduxNetwork,
-              additionalData: { address: options.address }
-            },
-            recoverable: true
-          }
-        );
-      }
-
       try {
+        if (!options.wallet) {
+          throwBWAError(
+            BWAErrorCode.WALLET_NOT_CONNECTED,
+            "Wallet must be connected to sign messages",
+            {
+              severity: BWAErrorSeverity.HIGH,
+              context: {
+                walletType: 'unknown',
+                operation: 'message_signing',
+                network: reduxNetwork
+              }
+            }
+          );
+          return;
+        }
+
+        // Validate address vs selected network
+        if (!validateAddressesMatchNetwork([options.address], reduxNetwork)) {
+          throwBWAError(
+            BWAErrorCode.NETWORK_MISMATCH,
+            "Selected network and address network do not match",
+            {
+              severity: BWAErrorSeverity.MEDIUM,
+              context: {
+                walletType: options.wallet,
+                operation: 'message_signing',
+                network: reduxNetwork,
+                additionalData: { address: options.address }
+              },
+              recoverable: true
+            }
+          );
+        }
+
         const walletKey = options.wallet.toLowerCase();
         if (walletKey === "xverse") {
           const signMessageOptions = {
@@ -135,7 +135,6 @@ export const useMessageSign = () => {
               try {
                 verifyAndSetResult(options.address, options.message, response);
               } catch (err) {
-                console.log({ err });
                 setError(
                   err instanceof Error ? err : new Error("An unknown error occurred")
                 );
@@ -219,7 +218,6 @@ export const useMessageSign = () => {
               try {
                 verifyAndSetResult(options.address, options.message, response);
               } catch (err) {
-                console.log({ err });
                 setError(
                   err instanceof Error ? err : new Error("An unknown error occurred")
                 );
@@ -253,7 +251,6 @@ export const useMessageSign = () => {
           );
         }
       } catch (err) {
-        console.log({ err });
         const wrappedError = err instanceof BWAError ? err : new BWAError(
           BWAErrorCode.MESSAGE_SIGNING_FAILED,
           err instanceof Error ? err.message : "An unknown error occurred during message signing",

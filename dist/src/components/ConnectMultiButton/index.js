@@ -41,6 +41,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 // - Uses Redux store for network; no `network` prop is accepted or used
 // - Initiates address requests and message signing per wallet (Xverse, Unisat, Leather, OKX, Phantom, Magic Eden)
 // - Emits `onSignatureCapture` with signature, message, address, wallet, and redux network
+const session_1 = require("../../utils/session");
 const react_1 = __importStar(require("react"));
 // Connections are delegated to the headless useWalletConnect hook
 //reducer
@@ -171,7 +172,10 @@ function ConnectMultiWallet({ buttonClassname, modalContainerClass, modalContent
             return;
         if (!signature || !(walletDetails === null || walletDetails === void 0 ? void 0 : walletDetails.ordinal))
             return;
-        const msg = localStorage.getItem('wallet-message') || '';
+        const session = (0, session_1.readSession)();
+        if (!session || session.signature !== signature || session.details.ordinal !== walletDetails.ordinal)
+            return;
+        const msg = session.message;
         onSignatureCaptureRef.current({
             signature,
             message: msg,

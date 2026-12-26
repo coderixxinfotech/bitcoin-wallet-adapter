@@ -27,7 +27,6 @@ export async function getBTCPriceInDollars() {
     const priceInDollars = data.bpi.USD.rate_float;
     return priceInDollars;
   } catch (error) {
-    console.error("Error fetching BTC price:", error);
     return null;
   }
 }
@@ -113,7 +112,6 @@ async function doesUtxoContainInscription(
 ): Promise<boolean> {
   if (!url) {
     // If the API URL is not set, return true as per your requirement
-    console.warn("API provider URL is not defined in environment variables");
     return true;
   }
 
@@ -131,12 +129,10 @@ async function doesUtxoContainInscription(
       return response.data.inscriptions.length > 0;
     } else {
       // If the data is not in the expected format, return true
-      console.warn("Invalid data structure received from API");
       return true;
     }
   } catch (error) {
     // In case of any API error, return true
-    console.error("Error in doesUtxoContainInscription:", error);
     return true;
   }
 }

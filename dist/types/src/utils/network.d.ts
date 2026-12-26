@@ -8,3 +8,5 @@ export declare function toLeatherNetwork(n: Network): "mainnet" | "testnet";
 export declare function getOkxProvider(win: any, n: Network, opts?: {
     fractal?: boolean;
 }): any;
+export declare function validAddress(value: string, network: Network): boolean;
+export declare function matchesProviderNetwork(active: string, selected: Network): boolean;

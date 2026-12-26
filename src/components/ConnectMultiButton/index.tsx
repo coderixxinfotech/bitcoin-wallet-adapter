@@ -6,6 +6,7 @@
 // - Initiates address requests and message signing per wallet (Xverse, Unisat, Leather, OKX, Phantom, Magic Eden)
 // - Emits `onSignatureCapture` with signature, message, address, wallet, and redux network
 
+import { readSession } from "../../utils/session";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 // Connections are delegated to the headless useWalletConnect hook
 
@@ -241,7 +242,9 @@ function ConnectMultiWallet({
   useEffect(() => {
     if (!onSignatureCaptureRef.current) return;
     if (!signature || !walletDetails?.ordinal) return;
-    const msg = localStorage.getItem('wallet-message') || '';
+    const session = readSession();
+    if (!session || session.signature !== signature || session.details.ordinal !== walletDetails.ordinal) return;
+    const msg = session.message;
     onSignatureCaptureRef.current({
       signature,
       message: msg,

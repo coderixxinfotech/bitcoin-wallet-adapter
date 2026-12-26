@@ -1,3 +1,4 @@
+import { getOkxProvider } from "../utils/network";
 import { useState, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useWallets } from "@wallet-standard/react";
@@ -77,6 +78,7 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
   const { wallets: testWallets } = useWallets();
   
   const walletDetails = useSelector((state: RootState) => state.general.walletDetails);
+  const network = useSelector((state: RootState) => state.general.network);
   const signature = useSelector((state: RootState) => state.general.signature);
   
   const [isLoading, setIsLoading] = useState(false);
@@ -86,6 +88,9 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
    * Sign a message with the connected wallet
    */
   const signMessage = useCallback(async (options: SignMessageOptions): Promise<string> => {
+    if (options.network !== network) {
+      throwBWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
+    }
     if (!walletDetails?.cardinal) {
       throwBWAError(
         BWAErrorCode.WALLET_NOT_CONNECTED,
@@ -155,7 +160,7 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
     } finally {
       setIsLoading(false);
     }
-  }, [walletDetails?.cardinal, dispatch]);
+  }, [walletDetails?.cardinal, dispatch, network]);
 
   /**
    * Verify a message signature
@@ -168,7 +173,6 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
     try {
       return Verifier.verifySignature(address, message, signature);
     } catch (err) {
-      console.error("Signature verification failed:", err);
       return false;
     }
   }, []);
@@ -177,6 +181,9 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
    * Sign a transaction
    */
   const signTransaction = useCallback(async (options: SignTransactionOptions): Promise<string> => {
+    if (options.network !== network) {
+      throwBWAError(BWAErrorCode.NETWORK_MISMATCH, "Check the selected signing network.");
+    }
     if (!walletDetails?.cardinal) {
       throwBWAError(
         BWAErrorCode.WALLET_NOT_CONNECTED,
@@ -254,7 +261,7 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
     } finally {
       setIsLoading(false);
     }
-  }, [walletDetails?.cardinal, dispatch]);
+  }, [walletDetails?.cardinal, dispatch, network]);
 
   /**
    * Sign a PSBT (Partially Signed Bitcoin Transaction)
@@ -448,7 +455,8 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
   };
 
   const signMessageOKX = async (options: SignMessageOptions): Promise<string> => {
-    if (!window.okxwallet?.bitcoin) {
+    const provider = getOkxProvider(window, network, options);
+    if (!provider) {
       throwBWAError(
         BWAErrorCode.WALLET_NOT_FOUND,
         "OKX wallet is not available for message signing",
@@ -462,7 +470,7 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
       );
     }
 
-    const response = await window.okxwallet.bitcoin.signMessage(
+    const response = await provider.signMessage(
       options.message,
       "ecdsa"
     );
@@ -622,7 +630,8 @@ export const useWalletSigning = (): UseWalletSigningReturn => {
   };
 
   const signTransactionOKX = async (options: SignTransactionOptions): Promise<string> => {
-    if (!window.okxwallet?.bitcoin) {
+    const provider = getOkxProvider(window, network, options);
+    if (!provider) {
       throwBWAError(
         BWAErrorCode.WALLET_NOT_FOUND,
         "OKX wallet is not available or not installed",

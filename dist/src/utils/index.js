@@ -41,7 +41,6 @@ function getBTCPriceInDollars() {
             return priceInDollars;
         }
         catch (error) {
-            console.error("Error fetching BTC price:", error);
             return null;
         }
     });
@@ -117,7 +116,6 @@ function doesUtxoContainInscription(utxo, url) {
     return __awaiter(this, void 0, void 0, function* () {
         if (!url) {
             // If the API URL is not set, return true as per your requirement
-            console.warn("API provider URL is not defined in environment variables");
             return true;
         }
         try {
@@ -131,13 +129,11 @@ function doesUtxoContainInscription(utxo, url) {
             }
             else {
                 // If the data is not in the expected format, return true
-                console.warn("Invalid data structure received from API");
                 return true;
             }
         }
         catch (error) {
             // In case of any API error, return true
-            console.error("Error in doesUtxoContainInscription:", error);
             return true;
         }
     });

@@ -1,7 +1,14 @@
 import React from "react";
-declare function PayButton({ amount, receipient, buttonClassname, }: {
+type PayButtonProps = {
     amount: number;
-    receipient: string;
     buttonClassname?: string;
-}): React.JSX.Element;
-export default PayButton;
+} & ({
+    recipient: string;
+    receipient?: never;
+} | {
+    /** @deprecated Use recipient. */
+    receipient: string;
+    recipient?: never;
+});
+export default function PayButton({ amount, recipient, receipient, buttonClassname }: PayButtonProps): React.JSX.Element;
+export {};

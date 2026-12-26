@@ -1,10 +1,11 @@
 "use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.matchesProviderNetwork = exports.validAddress = exports.getOkxProvider = exports.toLeatherNetwork = exports.toSatsConnectNetwork = exports.validateAddressesMatchNetwork = exports.inferAddressNetwork = exports.STORAGE_KEY_NETWORK = void 0;
+const bitcoinjs_lib_1 = require("bitcoinjs-lib");
 // What happens in this file:
 // - Network helpers for mapping and validation
 // - Infer network from Bitcoin address
 // - Map library network to provider-specific formats
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.getOkxProvider = exports.toLeatherNetwork = exports.toSatsConnectNetwork = exports.validateAddressesMatchNetwork = exports.inferAddressNetwork = exports.STORAGE_KEY_NETWORK = void 0;
 const sats_connect_1 = require("sats-connect");
 exports.STORAGE_KEY_NETWORK = "bwa_network";
 function inferAddressNetwork(address) {
@@ -25,12 +26,7 @@ function inferAddressNetwork(address) {
 }
 exports.inferAddressNetwork = inferAddressNetwork;
 function validateAddressesMatchNetwork(addresses, expected) {
-    const results = addresses
-        .filter(Boolean)
-        .map((a) => inferAddressNetwork(a));
-    if (results.length === 0)
-        return true;
-    return results.every((n) => n === expected || n === "unknown");
+    return addresses.length > 0 && addresses.every(value => !!value && validAddress(value, expected));
 }
 exports.validateAddressesMatchNetwork = validateAddressesMatchNetwork;
 function toSatsConnectNetwork(n) {
@@ -49,3 +45,21 @@ function getOkxProvider(win, n, opts) {
     return n === "testnet" ? win.okxwallet.bitcoinTestnet : win.okxwallet.bitcoin;
 }
 exports.getOkxProvider = getOkxProvider;
+function validAddress(value, network) {
+    if (network !== "mainnet" && network !== "testnet")
+        return false;
+    if (typeof value !== "string" || !value || value.length > 90)
+        return false;
+    try {
+        bitcoinjs_lib_1.address.toOutputScript(value, network === "testnet" ? bitcoinjs_lib_1.networks.testnet : bitcoinjs_lib_1.networks.bitcoin);
+        return true;
+    }
+    catch (_a) {
+        return false;
+    }
+}
+exports.validAddress = validAddress;
+function matchesProviderNetwork(active, selected) {
+    return active === selected || (active === "livenet" && selected === "mainnet");
+}
+exports.matchesProviderNetwork = matchesProviderNetwork;
